@@ -89,6 +89,7 @@
     const code = String(error?.code || '');
     if (/BARCODE_MISMATCH/.test(code)) return 'The provider did not confirm this exact barcode. Compare the label with the Walmart listing or paste its exact item link.';
     if (/BARCODE_NOT_FOUND|BARCODE_UNVERIFIED/.test(code)) return 'The provider could not match this barcode to a Walmart listing. Paste the product’s Walmart item link to save it.';
+    if (/CREDITS_EXHAUSTED/.test(code)) return 'The product catalog has no lookup credits left, so new item searches cannot run.';
     if (/RATE_LIMIT|TOO_MANY/.test(code)) return 'The website lookup is temporarily busy. You can save an exact Walmart item link now and refresh its price later.';
     if (/PROVIDER_UNAVAILABLE|PROVIDER_ERROR/.test(code)) return 'The live store pickup check is unavailable right now. Search again to see in-stock website results near this Walmart.';
     if (/EXPIRED/.test(code)) return 'The last quoted price has expired. Save the item with price pending or refresh the website price.';

@@ -356,6 +356,7 @@
         if (LOCAL_ERRORS[errorCode]) throw fault(LOCAL_ERRORS[errorCode], errorCode);
         if (response.status === 404) throw fault('No matching Walmart listing was found. Store stock has not been determined.', 'RETAILER_NOT_FOUND');
         if (response.status === 401 || response.status === 403) throw fault('The Walmart catalog connection requires authorized access.', 'RETAILER_ACCESS_REQUIRED');
+        if (errorCode === 'CREDITS_EXHAUSTED') throw fault('The product catalog has no lookup credits left, so new item searches cannot run.', 'CREDITS_EXHAUSTED');
         if (response.status === 429) throw fault('The Walmart catalog request limit was reached. Try again later.', 'RETAILER_RATE_LIMITED');
         throw fault('The Walmart catalog connection is temporarily unavailable. This does not indicate store stock.', errorCode || 'RETAILER_UNAVAILABLE');
       }
