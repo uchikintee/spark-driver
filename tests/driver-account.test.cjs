@@ -29,19 +29,20 @@ function boot(data=new Map()) {
 }
 test('the welcome screen keeps the account signed out until the email and password match',async()=>{
   const app=boot();
-  app.window.fetch=async(url,options)=>{const body=JSON.parse(options.body);const ok=url==='/api/auth/login'&&body.email==='driver@example.com'&&body.password==='right-password';return{ok,json:async()=>ok?{ok:true}:{error:{message:'That email or password does not match this account.'}}};};
+  app.window.fetch=async(url,options)=>{const body=JSON.parse(options.body);const ok=url==='/api/auth/login'&&body.email==='Driver 1'&&body.password==='12345678';return{ok,json:async()=>ok?{ok:true,name:'Driver 1'}:{error:{message:'That name or password does not match. Use Driver 1 or Driver 2.'}}};};
   app.api.renderWelcome(app.container);
   assert.match(app.container.innerHTML,/Spark Driver/);
-  assert.match(app.container.innerHTML,/type="email"/);
+  assert.match(app.container.innerHTML,/type="text"/);
   assert.match(app.container.innerHTML,/type="password"/);
   assert.match(app.container.innerHTML,/>Continue</);
   assert.match(app.container.innerHTML,/spark\.svg/);
   assert.doesNotMatch(app.container.innerHTML,/verify/i);
   assert.equal(app.api.isSignedIn(), false);
-  assert.equal(await app.api.signIn('someone@example.com','nope'), false);
+  assert.equal(await app.api.signIn('Driver 3','nope'), false);
   assert.equal(app.api.isSignedIn(), false);
   assert.match(app.container.innerHTML,/does not match/);
-  assert.equal(await app.api.signIn('driver@example.com','right-password'), true);
+  assert.equal(await app.api.signIn('Driver 1','12345678'), true);
+  assert.equal(app.api.getProfile().name, 'Driver 1');
   assert.equal(app.api.isSignedIn(), true);
   assert.equal(app.events.at(-1).detail.action, 'signed-in');
 });

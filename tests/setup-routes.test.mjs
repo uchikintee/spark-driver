@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowedHost, createSetupHandler } from '../lib/setup-routes.mjs';
+import { allowedHost, createSetupHandler, publicProtocol } from '../lib/setup-routes.mjs';
 
 const key = 'ABCDEFghij1234567890abcd';
 
@@ -39,16 +39,32 @@ test('setup status and catalog key storage never return the key', async () => {
   assert.equal(env.BLUECART_API_KEY, key);
 });
 
-test('account login checks the server email and password and never echoes them', async () => {
-  const handle = createSetupHandler({ env: { LOGIN_EMAIL: 'Driver@Example.com', LOGIN_PASSWORD: 'right-password' } });
+test('account login accepts Driver 1 and Driver 2 and never echoes the password', async () => {
+  const handle = createSetupHandler({ env: {} });
   const send = body => handle(new Request('http://127.0.0.1:4178/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
-  const good = await send({ email: ' driver@example.com ', password: 'right-password' });
-  assert.equal(good.status, 200);
-  assert.equal((await good.text()).includes('right-password'), false);
-  assert.equal((await send({ email: 'driver@example.com', password: 'wrong' })).status, 401);
-  assert.equal((await send({ email: 'other@example.com', password: 'right-password' })).status, 401);
-  const unset = createSetupHandler({ env: {} });
-  assert.equal((await unset(new Request('http://127.0.0.1:4178/api/auth/login', { method: 'POST', body: '{}' }))).status, 503);
+  const first = await send({ email: ' driver 1 ', password: '12345678' });
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).name, 'Driver 1');
+  const second = await send({ name: 'DRiver 2', password: '12345678' });
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).name, 'Driver 2');
+  assert.equal((await send({ email: 'Driver 1', password: 'wrong' })).status, 401);
+  assert.equal((await send({ email: 'Driver 3', password: '12345678' })).status, 401);
+  const browser = await handle(new Request('https://spark-driver.onrender.com/api/auth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://spark-driver.onrender.com', 'sec-fetch-site': 'same-origin' },
+    body: JSON.stringify({ email: 'Driver 1', password: '12345678' })
+  }));
+  assert.equal(browser.status, 200);
+  const behindProxy = await handle(new Request('http://spark-driver.onrender.com/api/auth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://spark-driver.onrender.com' },
+    body: JSON.stringify({ email: 'Driver 1', password: '12345678' })
+  }));
+  assert.equal(behindProxy.status, 403);
+  assert.equal(publicProtocol(false, 'https'), 'https');
+  assert.equal(publicProtocol(false, 'http, https'), 'http');
+  assert.equal(publicProtocol(true, ''), 'https');
 });
 
 test('Google sign-in stays unavailable until a client id is configured', async () => {

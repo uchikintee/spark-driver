@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { extname, resolve, sep } from 'node:path';
 import { handleCatalog } from './lib/catalog-routes.mjs';
 import { handleOrderStatus } from './lib/order-status.mjs';
-import { allowedHost, createSetupHandler } from './lib/setup-routes.mjs';
+import { allowedHost, createSetupHandler, publicProtocol } from './lib/setup-routes.mjs';
 
 const root = fileURLToPath(new URL('./public/', import.meta.url));
 const mime = new Map(Object.entries({
@@ -87,7 +87,7 @@ async function handleRequest(request, response) {
     };
     try {
       const host = request.headers.host, port = request.socket.localPort;
-      const secure = request.socket.encrypted === true;
+      const secure = publicProtocol(request.socket.encrypted === true, request.headers['x-forwarded-proto']) === 'https';
       if (!allowedHost(host, port, request.socket.localAddress, publicHosts())) return fail(403, 'Use the address shown at startup.');
       const base = (secure ? 'https://' : 'http://') + host;
       if (['/api/setup/status', '/api/setup/catalog-key', '/api/auth/google', '/api/auth/login'].includes(new URL(request.url, base).pathname)) {
