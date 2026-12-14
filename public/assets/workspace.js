@@ -166,13 +166,12 @@
             return toast('Scanner is unavailable. Reload the app to try again.');
         let consumed = false;
         const live = { index, signature, at: 0, code: '' };
-        const serialItem = kind === 'item' && line.requiresSerial === true;
         const validateScan = value => { const active = state.active; if (consumed)
             return 'This scan is already recorded.'; if (!active || active.id !== id || active.stage !== expectedStage)
             return 'This trip has changed. Close the scanner and return to your order.'; const current = kind === 'item' ? ensureTripShopping(active)[live.index] : null; if (kind === 'item' && (!current || tripLineSignature(current) !== live.signature))
             return 'This item has changed. Return to the item list.'; if (kind === 'item' && tripItemQty(active, current) >= current.qty)
             return 'All requested units are already recorded.'; const want = kind === 'item' ? tripExpectedBarcode(current) : expected; return tripBarcodeMatches(want, value) ? true : 'Barcode does not match. Scan the requested ' + (kind === 'item' ? current.name : 'package') + '.'; };
-        window.DemoScanner.open({ validateScan, autoStartCamera: kind === 'item', continuous: kind === 'item' && !serialItem, hud: kind === 'item', passWithoutBarcode: kind === 'item', title: kind === 'item' ? 'Scan item barcode' : 'Scan package label', itemName: kind === 'item' ? line.name : undefined, scanPrompt: kind === 'item' ? `Tap the screen to scan · ${tripBarcodeQty(o, line) + 1} of ${line.qty}` : undefined, onPassTap: kind === 'item' ? () => markTripPass(id) : undefined, description: kind === 'item' ? 'Match the barcode on the requested item.' : '', sampleCodes: kind === 'item' ? [] : [{ label: `Package ${index + 1}`, value: expected }], showBarcodeSheet: kind !== 'item', onUnread: kind === 'item' ? () => { if (!consumed && state.active?.id === id && state.active.stage === 'shopping') openCatalog('trip', undefined, undefined, false, line.name); } : undefined, onScan: value => {
+        window.DemoScanner.open({ validateScan, autoStartCamera: kind === 'item', hud: kind === 'item', passWithoutBarcode: kind === 'item', title: kind === 'item' ? 'Scan item barcode' : 'Scan package label', itemName: kind === 'item' ? line.name : undefined, scanPrompt: kind === 'item' ? `Tap the screen to scan · ${tripBarcodeQty(o, line) + 1} of ${line.qty}` : undefined, onPassTap: kind === 'item' ? () => markTripPass(id) : undefined, description: kind === 'item' ? 'Match the barcode on the requested item.' : '', sampleCodes: kind === 'item' ? [] : [{ label: `Package ${index + 1}`, value: expected }], showBarcodeSheet: kind !== 'item', onUnread: kind === 'item' ? () => { if (!consumed && state.active?.id === id && state.active.stage === 'shopping') openCatalog('trip', undefined, undefined, false, line.name); } : undefined, onScan: value => {
                 if (!state.active || state.active.id !== id || state.active.stage !== expectedStage)
                     return false;
                 if (kind !== 'item') {
@@ -213,25 +212,7 @@
                     flashBarcodeAccepted();
                 if (kind !== 'item')
                     return toast('Package barcode verified.');
-                const pending = ensureTripShopping(active);
-                let next = null;
-                for (let step = 0; step < pending.length; step++) {
-                    const at = (live.index + step) % pending.length;
-                    if (tripItemQty(active, pending[at]) < pending[at].qty) {
-                        next = { index: at, line: pending[at] };
-                        break;
-                    }
-                }
-                if (!next)
-                    return false;
-                if (next.line.requiresSerial === true && tripSerials(active, next.line).length < tripBarcodeQty(active, next.line)) {
-                    const serialAt = next.index;
-                    setTimeout(() => scanTripSerial(serialAt), 0);
-                    return false;
-                }
-                live.index = next.index;
-                live.signature = tripLineSignature(next.line);
-                return { title: next.line.name, prompt: `Scan item barcode · ${tripBarcodeQty(active, next.line) + 1} of ${next.line.qty}` };
+                return false;
             } });
     }
     function showPassStep(name, prompt) {
@@ -261,13 +242,9 @@
         active.shopping = ensureTripShopping(active).map((item, i) => tripItemQty(active, item) >= item.qty ? i : -1).filter(i => i >= 0);
         save();
         focusAfterTripScan(active, current.id);
-        const next = ensureTripShopping(active).find(line => tripItemQty(active, line) < line.qty);
-        showPassStep(next ? next.name : current.name, next ? `Tap the screen to scan · ${tripBarcodeQty(active, next) + 1} of ${next.qty}` : 'Scanning complete');
-        if (!next) {
-            window.DemoScanner?.close();
-            trips();
-            focusShoppingHeading();
-        }
+        window.DemoScanner?.close();
+        trips();
+        focusShoppingHeading();
     }
     function retailReceiptPage() { const receipt = state.retailReceipt; if (!receipt) {
         $('#screen').innerHTML = title('Shopping orders', 'Order summaries', 'Save a shopping basket to view its summary.') + `<div class="empty">${icon('receipt')}<h3>No order yet.</h3><p>Build a basket by scanning a barcode or finding a product.</p><button class="primary" data-action="start-shopping">Start shopping</button></div>`;
