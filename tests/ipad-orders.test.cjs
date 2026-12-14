@@ -148,7 +148,7 @@ test('completed Pro order saves once with serial, reference amount and actual pa
  assert.equal(receipt.lines[0].code,UPC);assert.equal(receipt.lines[0].priceBasis,'reference-order');
  assert.equal(receipt.lines[0].serials[0],'IPAD-CHECKOUT-ONE');assert.equal(receipt.subtotal,116900);
  assert.equal(receipt.paymentStatus,'not-processed');assert.equal(receipt.status,'saved');assert.equal(receipt.storeSnapshot.storeId,'768');
- assert(app.els.get('#screen').innerHTML.includes('Prepaid delivery'));
+ assert(app.els.get('#screen').innerHTML.includes('Self-Checkout Process'));assert(app.els.get('#screen').innerHTML.includes('/assets/checkout-barcode.png'));
  assert(!app.els.get('#screen').innerHTML.includes('>Paid<'));
  app.api.saveTripSummary();assert.equal(app.api.state.shoppingHistory.length,1);
  const snapshot=JSON.stringify(receipt);trip.orderLines[0].qty=99;app.setStore({storeId:'4512',name:'Different store',address:'Different address',city:'Houston',state:'TX',postalCode:'77001'});

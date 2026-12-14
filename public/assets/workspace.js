@@ -383,24 +383,36 @@
         const code = window.PassCode?.qr?.(text) || '';
         return `<figure class="spark-exit-qr"><div class="spark-exit-qr-mark">${code}</div><figcaption>QR code</figcaption><figcaption class="spark-exit-caption">${esc(text)}</figcaption></figure>`;
     }
+    function selfCheckoutIcon(kind) {
+        const paths = {
+            barcode: '<path d="M4 5h2v14H4zM8 5h1.4v14H8zM11 5h2.2v14H11zM15 5h1.2v14H15zM18 5h2v14h-2z"/>',
+            tag: '<path d="M14.5 4.5 20 10l-8.2 8.2a2 2 0 0 1-2.8 0L4 13.2a2 2 0 0 1 0-2.8L12.2 2.2h2.3ZM16 8.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4Z"/><path d="M8 16.5c2.2-1.2 3.4-2.8 4.2-4.6" fill="none" stroke="#3b6ff0" stroke-width="1.6" stroke-linecap="round"/>',
+            cart: '<path d="M6 6h15l-1.6 8.2H8.2L6 6Z"/><path d="M6 6 5 3H2" fill="none" stroke="#3b6ff0" stroke-width="1.7" stroke-linecap="round"/><circle cx="9" cy="18.2" r="1.5"/><circle cx="17" cy="18.2" r="1.5"/>',
+            help: '<circle cx="12" cy="12" r="9" fill="none" stroke="#3b6ff0" stroke-width="1.8"/><path d="M9.2 9.1a2.8 2.8 0 1 1 3.6 2.7c-.8.3-1.3 1-1.3 1.8" fill="none" stroke="#3b6ff0" stroke-width="1.7" stroke-linecap="round"/><circle cx="11.5" cy="16.6" r=".9"/>'
+        };
+        return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[kind] || ''}</svg>`;
+    }
     function exitPassMarkup(receipt) {
-        const when = exitPassWhen(receipt), shown = receiptPaymentPresentation(receipt), count = receiptCountLabel(receipt);
-        const payment = shown.code === 'ready' ? { label: 'Prepaid delivery', code: 'prepaid' } : shown;
-        const driver = exitDriverName(receipt);
-        const customer = exitCustomerLabel(savedReceiptPerson(receipt, 'customer'));
-        return `<section class="spark-exit" data-receipt-view="exit-pass" aria-label="Exit Pass">
-    <div class="spark-exit-tools"><button type="button" data-action="trip-help" aria-label="Messages">${icon('message')}</button><button type="button" data-action="trip-help" aria-label="Help">${icon('help')}</button></div>
-    <h1>Thanks for shopping for your community!</h1>
-    <article class="spark-exit-card">
-      <div class="spark-exit-top"><em>Exit Pass</em><div class="spark-exit-chip" data-payment-status="${esc(payment.code)}">${esc(payment.label)}</div></div>
-      <div class="spark-exit-when"><div><strong>${esc(when.clock)}</strong><span>${esc(when.day)}</span></div><b>${esc(count)}</b></div>
-      <p class="spark-exit-driver">Driver<strong>${esc(driver)}</strong></p>
-      <div class="spark-exit-box"><div class="spark-exit-people"><div><small>Customer</small><strong>${esc(customer)}</strong></div><div><small>Total</small><strong>${savedReceiptAmount(receiptShownMoney(receipt)?.total ?? receipt.total)}</strong></div></div>${exitBarcode(receipt)}</div>
-      <button type="button" class="spark-exit-summary" data-action="view-order-summary">View order summary</button>
+        return `<section class="self-checkout" data-receipt-view="exit-pass" aria-label="Self-Checkout Process">
+    <header class="self-checkout-top"><span></span><h1>Self-Checkout Process</h1><button type="button" data-action="trip-help" aria-label="Help">${icon('help')}</button></header>
+    <img class="self-checkout-art" src="/assets/self-checkout-art.png" alt="Scan the phone at the register, or use a handheld scanner.">
+    <article class="self-checkout-card">
+      <h2>Here's your checkout barcode:</h2>
+      <img class="self-checkout-code" src="/assets/checkout-barcode.png" alt="Checkout barcode">
+      <details class="self-checkout-fallback">
+        <summary>Barcode won't scan?</summary>
+        <p>Show this code to an associate if the barcode does not read.</p>
+        ${exitQr(receipt)}
+      </details>
     </article>
-    <div class="spark-exit-note"><span aria-hidden="true">${icon('shield')}</span><p><strong>Anti-theft devices:</strong> If an item has a security device, an associate can remove it before bagging.</p></div>
-    <div class="spark-exit-note"><span aria-hidden="true">${icon('check')}</span><p><strong>Proof of purchase:</strong> If requested, you can show this exit pass.</p></div>
-    <button type="button" class="spark-exit-leave" data-action="start-delivery">I've left the store</button>
+    <ul class="self-checkout-steps">
+      <li>${selfCheckoutIcon('barcode')}<p><strong>Barcode scan:</strong> You can use the scanner on the register or the handheld scanner.</p></li>
+      <li>${selfCheckoutIcon('tag')}<p><strong>Personal items:</strong> We suggest keeping personal items you're buying separate from the customer's order.</p></li>
+      <li>${selfCheckoutIcon('cart')}<p><strong>Cart review:</strong> We'll let you know if an associate needs to review your cart.</p></li>
+      <li>${selfCheckoutIcon('help')}<p><strong>Need help?</strong> If you have any questions, feel free to ask an associate.</p></li>
+    </ul>
+    <button type="button" class="self-checkout-leave" data-action="start-delivery">I've left the store</button>
+    <button type="button" class="self-checkout-summary" data-action="view-order-summary">View order summary</button>
   </section>`;
     }
     function kioskBarcode(receipt) {
@@ -1060,7 +1072,7 @@
         const labels = { 'start-trip': 'Start trip', 'arrive-store': 'Confirm arrival', 'start-delivery': 'Start delivery', 'arrive-customer': 'Confirm arrival' };
         for (const button of $('#screen').querySelectorAll('button[data-action]')) {
             const a = button.dataset.action;
-            if (!labels[a] || button.disabled)
+            if (!labels[a] || button.disabled || button.classList.contains('self-checkout-leave'))
                 continue;
             const slider = document.createElement('div');
             slider.dataset.swipeAction = a;
