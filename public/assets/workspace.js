@@ -348,7 +348,7 @@
         if (receipt?.kind === 'trip-summary')
             return { label: 'Prepaid delivery', code: 'prepaid' };
         if (receipt?.paymentStatus === 'not-processed')
-            return { label: 'Ready', code: 'ready' };
+            return { label: 'Paid', code: 'paid' };
         return { label: 'Paid', code: 'paid' };
     }
     function receiptPaymentMarkup(receipt) { const status = receiptPaymentPresentation(receipt); return `<div class="receipt-payment-row"><span>Customer payment</span><strong data-payment-status="${esc(status.code)}">${esc(status.label)}</strong></div>`; }
@@ -460,7 +460,7 @@
       ${receiptSummaryItems(receipt)}${capturedScansMarkup(receipt)}${receiptSavedTotals(receipt)}
       ${receiptPaymentMarkup(receipt)}${overviewLocationMarkup(receipt)}
       <details class="order-summary-tax"><summary>Tax details</summary>${receiptTaxRows(receipt)}</details>
-      <p class="driver-kit-note">Ready for the client payment system.</p>
+      <p class="driver-kit-note">Paid.</p>
       ${continueTrip ? '<button class="receipt-main-button blue" data-action="continue-trip">Continue trip</button>' : '<button class="receipt-main-button blue" data-action="start-shopping">Open basket</button>'}
     </article><button class="receipt-secondary-link" data-action="shopping-history">View orders</button>
     ${exitQr(receipt)}
