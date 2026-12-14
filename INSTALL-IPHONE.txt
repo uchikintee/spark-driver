@@ -1,0 +1,104 @@
+Spark Driver — install on an iPhone
+====================================
+
+This is the shopping app. The iPhone does not get a separate App Store file.
+The Mac runs the app, and the iPhone opens it in Safari, then saves it to the
+Home Screen. After that, the Spark Driver icon opens like an app.
+
+You need
+--------
+- This Mac and the iPhone on the same Wi-Fi
+- Node.js 22 or newer on the Mac (you already have this if the app has been running)
+
+1. Unzip
+--------
+Unzip this folder on the Mac. Open Terminal and go into the folder:
+
+    cd ~/Downloads/Spark-Driver-iPhone
+
+If you already have a private .env file from the working copy, copy that file
+into this folder. Do not email it or put it on the iPhone. It holds the
+BlueCart key.
+
+If you do not have a .env yet:
+
+    cp .env.example .env
+
+Open .env and set:
+
+    HOST=0.0.0.0
+    PORT=4178
+
+Leave BLUECART_API_KEY blank until you want live Walmart prices. You can also
+enter that key later from the iPhone: Account, then BlueCart catalog key.
+
+2. Start the app on the Mac
+----------------------------
+In Terminal, from this folder:
+
+    HOST=0.0.0.0 node --env-file=.env server.mjs
+
+Leave that window open. When you are done, press Control-C.
+
+The Mac page is:
+
+    http://127.0.0.1:4178/
+
+3. Find the address for the iPhone
+-----------------------------------
+On the Mac, in a second Terminal window:
+
+    ipconfig getifaddr en0
+
+You will get a number like 192.168.1.197. On the iPhone, open Safari and go to:
+
+    http://THAT-NUMBER:4178/
+
+Example:
+
+    http://192.168.1.197:4178/
+
+Use http, not https. The https address shows “This Connection Is Not Private”
+and the Home Screen icon cannot get past that warning.
+
+4. Save it on the iPhone
+------------------------
+1. The page must be open in Safari.
+2. Tap the Share button.
+3. Tap Add to Home Screen.
+4. Turn on Open as Web App.
+5. Tap Add.
+
+The icon is named Spark Driver. Open the app from that icon.
+
+If an older icon still shows the certificate warning, delete that icon and add
+it again from the http address above.
+
+5. A new order
+--------------
+1. Open Shopping.
+2. Enter a 5-digit ZIP and tap Find stores.
+3. Pick the store.
+4. Tap Scan & add. On this http address the iPhone camera opens as a photo.
+   You can also tap Enter code and type the barcode.
+5. Add the item, then tap Checkout.
+6. Tap Save & view summary.
+
+The exit pass opens. The line under the barcode is what a scanner should read:
+item count, total, and order id. For a store with a verified tax rate, the
+total includes that tax. For a store without one, tax says Not included and
+the total is the item subtotal.
+
+Point a Code 128 scanner, such as Qrafter, at the pass on a bright computer
+screen with the barcode zoomed wide. The phone’s own screen squeezes a long
+barcode until the bars are too thin to read.
+
+Customer shows the customer’s name when the order has one. A scan-and-add
+order has no customer, so that line says Customer. Driver shows the name
+saved under Account.
+
+6. What this app does not do
+-----------------------------
+It does not charge a card, mark an order paid, or issue a Walmart exit
+credential. The Ready chip means the pass is saved in this app. Trip passes
+say Prepaid delivery.

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadCertificateFileName</key>
+      <string>spark-driver-camera.cer</string>
+      <key>PayloadContent</key>
+      <data>
+MIIDDDCCAfSgAwIBAgIUGhH7wYVbOo6w24SJ95oxaRXGE0swDQYJKoZIhvcNAQEL
+BQAwHjEcMBoGA1UEAwwTU3BhcmsgRHJpdmVyIENhbWVyYTAeFw0yNjEyMTMxNjMw
+NDBaFw0yOTAzMTcxNjMwNDBaMB4xHDAaBgNVBAMME1NwYXJrIERyaXZlciBDYW1l
+cmEwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC+8oJPqj7p2O0Dc2db
+vPRUudrCIaZ7jocKlcGiOIOFiu6kzpOjh8syovnx9np6rHgrnrjzA/UaVogabURq
+Dgo8TmB+lS49eoeBFXIBWpqSVc5woXMldsjt4eJJpXWspeUlk/Ohvfwr/TIPNBAx
+PYpaLKHCehQbd1Eo7ZefsOgkreNPo1x4ETowUQh4ijO5IjawdW0pFhaqWGKMLkgf
+gk+P8rCtjMkhos00XMNNxM4gNrg5NOEWXbqt6HiJ9n543OfyvG0UEPca3k3GceGw
+/r7S1+x9ZPrrmm3Aqn31KNdoSlpK/efu2fmh+faBhdA8ej3ckXA80tzXDZ7G2N5q
+numzAgMBAAGjQjBAMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMB0G
+A1UdDgQWBBTFEF68tR0tUqZnPQk4JVDKhp6ORzANBgkqhkiG9w0BAQsFAAOCAQEA
+uPgmuLIC8c9fMxwmHVqN6OD26hwq0wTahEJlqQB0zLx4hakmpgkdMk6uayPkwHLL
+ZMkH3onLVNRxycOJNgTXh7difTRO+51xFtw6osqy1keLhCL8iwrFHsfYSz8LeaWj
+OdlSgi1wtPD8HdWxg+XX332nj/lD9js+MdEs6YJYoxST4GJlTAOSwyfcnfffKonD
+S9t7H20UtTTZ5U4gKbQivAdPeku7PGAPqnHu94pBxwIikLHk7Wyr6Hyl6+PiYic2
+YeR5VbkHfgCNXZHqvancbBQ874hSvNc7FD+mptNLgHK0/UxZCTL0pxr+bLBok6J2
+XrD1usCo7HhJGDDNwe6MTw==
+      </data>
+      <key>PayloadDescription</key>
+      <string>Lets the Spark Driver camera scan barcodes on this Wi-Fi.</string>
+      <key>PayloadDisplayName</key>
+      <string>Spark Driver Camera</string>
+      <key>PayloadIdentifier</key>
+      <string>com.sparkdriver.camera.cert</string>
+      <key>PayloadType</key>
+      <string>com.apple.security.root</string>
+      <key>PayloadUUID</key>
+      <string>15130AEE-F4E3-4301-9CBE-B292C427B17F</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+    </dict>
+  </array>
+  <key>PayloadDisplayName</key>
+  <string>Spark Driver Camera</string>
+  <key>PayloadIdentifier</key>
+  <string>com.sparkdriver.camera</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>DD897C63-BD71-4579-9132-1387F60662D2</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>

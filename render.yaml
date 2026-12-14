@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: spark-driver
+    runtime: node
+    plan: free
+    buildCommand: node --check server.mjs
+    startCommand: node server.mjs
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: BLUECART_API_KEY
+        sync: false
+      - key: LOGIN_EMAIL
+        sync: false
+      - key: LOGIN_PASSWORD
+        sync: false

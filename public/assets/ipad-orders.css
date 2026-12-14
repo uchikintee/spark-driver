@@ -1,0 +1,11 @@
+.ipad-picker{display:grid;gap:16px}.ipad-picker img{height:180px;width:100%;object-fit:contain;background:#f6f7f9;border-radius:14px}.ipad-picker h3{font-size:22px;line-height:1.25}.ipad-picker p{font-size:16px;color:#5f6b7a;line-height:1.5}.ipad-picker .ipad-picker-price{font-size:25px;font-weight:750;color:#10233f}.ipad-picker label{display:grid;gap:8px;font-size:16px;font-weight:650}.ipad-picker input{width:100%;min-height:46px;border:1px solid #bcc9d6;border-radius:10px;padding:10px 12px;font:inherit}.ipad-price-source{display:block;font-size:14px;color:#5f6b7a;line-height:1.5;margin-top:8px}.ipad-order-actions{display:flex;gap:10px;margin:12px 0}.ipad-order-actions button{flex:1;min-height:44px;font-size:15px}.focus-shopping-tools{display:flex;justify-content:space-between;gap:8px}.focus-shopping-tools .ipad-quick-add{border:1px solid #bdcbd9;border-radius:22px;padding:9px 14px;font-size:15px;font-weight:650;background:white;color:#1769aa}.ipad-checkout{width:100%;margin:12px 0;min-height:46px}.ipad-checkout:disabled{opacity:.5}.ipad-scope-note{font-size:14px;color:#5f6b7a;margin:12px 0;line-height:1.5}
+
+.shopping-view .layout{display:block}.shopping-view .layout>.rail{display:grid!important;position:static;width:100%;margin-top:18px;gap:14px}.shopping-view .basket-summary{padding:20px}.shopping-view .basket-summary #basket-review-order{margin-top:18px}.shopping-view .shopping-line{flex-wrap:wrap}.shopping-view .product-copy{min-width:0}.shopping-view .product-price{margin-left:auto}.shopping-view .workspace{padding-bottom:calc(95px + env(safe-area-inset-bottom))}
+
+.captured-scans{margin:16px 0;border:1px solid #dce2eb;border-radius:14px;background:#f6f8fb;text-align:left;overflow:hidden}
+.captured-scans summary{padding:16px;font-size:15px;font-weight:700;cursor:pointer;color:#213451}
+.captured-scans ul{margin:0;padding:0 16px 8px;list-style:none}
+.captured-scans li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #dce2eb}
+.captured-scans li>div{min-width:0}.captured-scans code{display:block;font-size:15px;overflow-wrap:anywhere;color:#142b4c}
+.captured-scans small{display:block;font-size:14px;line-height:1.5;color:#637083;margin-top:4px}.captured-scans button{flex-shrink:0;min-height:44px}
+.shopping-view .shop-actions{flex-wrap:wrap}
