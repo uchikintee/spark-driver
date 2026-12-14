@@ -1,4 +1,4 @@
-/* One Sam's Club shopping offer. Pay is this order’s driver amount. */
+/* One shopping offer. The store comes from the location the driver picks. */
 window.SparkOffers = [{
   id: "SC-66251",
   ticket: "782214439",
@@ -10,11 +10,10 @@ window.SparkOffers = [{
   mins: 38,
   drops: 1,
   items: 3,
-  store: "Sam's Club #8255",
-  zone: "Melbourne",
-  sparkPlace: "Sam's Club #8255 · Melbourne",
+  store: "",
+  zone: "",
   time: "ASAP",
-  tag: "Sam's Club shopping",
+  tag: "Shopping",
   customers: ["Katie M."],
   orderLines: [
     {
@@ -56,15 +55,5 @@ window.SparkOffers = [{
       image: "/products/airpods-pro.jpg",
       requiresSerial: true
     }
-  ],
-  storeSnapshot: {
-    id: "8255",
-    storeId: "8255",
-    retailer: "Sam's Club",
-    name: "Sam's Club #8255",
-    address: "4255 W New Haven Ave, Melbourne, FL 32904",
-    city: "Melbourne",
-    state: "FL",
-    postalCode: "32904"
-  }
+  ]
 }];
