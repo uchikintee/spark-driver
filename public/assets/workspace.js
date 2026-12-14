@@ -26,7 +26,7 @@
     if (!Array.isArray(state.shoppingHistory))
         state.shoppingHistory = [];
     let tripFocus = { tripId: null, itemId: null, view: 'focus' };
-    let screen = new URLSearchParams(location.search).get('screen') || (window.DriverAccount && !window.DriverAccount.isSignedIn?.() ? 'welcome' : 'home'), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', toastTimer, returnFocus, taxEditorCleanup;
+    let screen = new URLSearchParams(location.search).get('screen') || (window.DriverAccount && !window.DriverAccount.isSignedIn?.() ? 'welcome' : 'home'), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', receiptReturn = 'pass', toastTimer, returnFocus, taxEditorCleanup;
     if (!['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(screen))
         screen = 'home';
     const save = () => { try {
@@ -251,6 +251,10 @@
         return;
     } if (receiptPane === 'kiosk')
         return kioskCheckoutPage(receipt);
+    if (receiptPane === 'checkout') {
+        $('#screen').innerHTML = selfCheckoutMarkup(receipt);
+        return;
+    }
     if (showingExitPass(receipt))
         $('#screen').innerHTML = exitPassMarkup(receipt);
     else
@@ -392,8 +396,8 @@
         };
         return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[kind] || ''}</svg>`;
     }
-    function exitPassMarkup(receipt) {
-        return `<section class="self-checkout" data-receipt-view="exit-pass" aria-label="Self-Checkout Process">
+    function selfCheckoutMarkup(receipt) {
+        return `<section class="self-checkout" data-receipt-view="self-checkout" aria-label="Self-Checkout Process">
     <header class="self-checkout-top"><span></span><h1>Self-Checkout Process</h1><button type="button" data-action="trip-help" aria-label="Help">${icon('help')}</button></header>
     <img class="self-checkout-art" src="/assets/self-checkout-art.png" alt="Scan the phone at the register, or use a handheld scanner.">
     <article class="self-checkout-card">
@@ -411,8 +415,28 @@
       <li>${selfCheckoutIcon('cart')}<p><strong>Cart review:</strong> We'll let you know if an associate needs to review your cart.</p></li>
       <li>${selfCheckoutIcon('help')}<p><strong>Need help?</strong> If you have any questions, feel free to ask an associate.</p></li>
     </ul>
-    <button type="button" class="self-checkout-leave" data-action="start-delivery">I've left the store</button>
+    <button type="button" class="self-checkout-leave" data-action="show-exit-pass">Go to Exit Pass</button>
     <button type="button" class="self-checkout-summary" data-action="view-order-summary">View order summary</button>
+  </section>`;
+    }
+    function exitPassMarkup(receipt) {
+        const when = exitPassWhen(receipt), shown = receiptPaymentPresentation(receipt), count = receiptCountLabel(receipt);
+        const payment = shown.code === 'ready' ? { label: 'Prepaid delivery', code: 'prepaid' } : shown;
+        const driver = exitDriverName(receipt);
+        const customer = exitCustomerLabel(savedReceiptPerson(receipt, 'customer'));
+        return `<section class="spark-exit" data-receipt-view="exit-pass" aria-label="Exit Pass">
+    <div class="spark-exit-tools"><button type="button" data-action="trip-help" aria-label="Messages">${icon('message')}</button><button type="button" data-action="trip-help" aria-label="Help">${icon('help')}</button></div>
+    <h1>Thanks for shopping for your community!</h1>
+    <article class="spark-exit-card">
+      <div class="spark-exit-top"><em>Exit Pass</em><div class="spark-exit-chip" data-payment-status="${esc(payment.code)}">${esc(payment.label)}</div></div>
+      <div class="spark-exit-when"><div><strong>${esc(when.clock)}</strong><span>${esc(when.day)}</span></div><b>${esc(count)}</b></div>
+      <p class="spark-exit-driver">Driver<strong>${esc(driver)}</strong></p>
+      <div class="spark-exit-box"><div class="spark-exit-people"><div><small>Customer</small><strong>${esc(customer)}</strong></div><div><small>Total</small><strong>${savedReceiptAmount(receiptShownMoney(receipt)?.total ?? receipt.total)}</strong></div></div>${exitBarcode(receipt)}</div>
+      <button type="button" class="spark-exit-summary" data-action="view-order-summary">View order summary</button>
+    </article>
+    <div class="spark-exit-note"><span aria-hidden="true">${icon('shield')}</span><p><strong>Anti-theft devices:</strong> If an item has a security device, an associate can remove it before bagging.</p></div>
+    <div class="spark-exit-note"><span aria-hidden="true">${icon('check')}</span><p><strong>Proof of purchase:</strong> If requested, you can show this exit pass.</p></div>
+    <button type="button" class="spark-exit-leave" data-action="start-delivery">I've left the store</button>
   </section>`;
     }
     function kioskBarcode(receipt) {
@@ -447,9 +471,10 @@
     function shoppingSummaryPage(receipt) {
         const customer = savedReceiptPerson(receipt, 'customer'), driver = exitDriverName(receipt), payment = receiptPaymentPresentation(receipt);
         const continueTrip = receipt.kind !== 'independent' && state.active && (state.active.id === receipt.orderId || state.active.id === receipt.tripId);
-        const back = (receipt.kind === 'independent' || (receipt.kind === 'trip-summary' && state.active?.stage === 'checkout' && (state.active.id === receipt.tripId || state.active.receiptId === receipt.orderId))) ? 'show-exit-pass' : 'shopping-history';
+        const backToPass = receipt.kind === 'independent' || (receipt.kind === 'trip-summary' && state.active?.stage === 'checkout' && (state.active.id === receipt.tripId || state.active.receiptId === receipt.orderId));
+        const back = backToPass ? (receiptReturn === 'checkout' ? 'show-self-checkout' : 'show-exit-pass') : 'shopping-history';
         $('#screen').innerHTML = `<section class="receipt-flow" data-receipt-view="summary" aria-label="Order summary">
-    <header class="receipt-flow-header"><button type="button" data-action="${back}" aria-label="${back === 'show-exit-pass' ? 'Back to exit pass' : 'View orders'}">${icon('chevron', 'back-icon')}</button><h1>Order summary</h1><span></span></header>
+    <header class="receipt-flow-header"><button type="button" data-action="${back}" aria-label="${back === 'show-self-checkout' ? 'Back to self-checkout' : back === 'show-exit-pass' ? 'Back to exit pass' : 'View orders'}">${icon('chevron', 'back-icon')}</button><h1>Order summary</h1><span></span></header>
     <article class="receipt-surface">
       <div class="receipt-summary-head"><div><div class="eyebrow">${esc(payment.label)}</div>
       <h2>${esc(customer || receipt.mode || 'Shopping order')}</h2>
@@ -571,7 +596,7 @@
         return focusedShoppingPage(o); if (o.stage === 'checkout') {
         const receipt = state.shoppingHistory.find(r => r.tripId === o.id) || (state.retailReceipt?.tripId === o.id ? state.retailReceipt : null);
         if (receipt)
-            return exitPassMarkup(receipt);
+            return receiptPane === 'pass' ? exitPassMarkup(receipt) : selfCheckoutMarkup(receipt);
     } const shopping = o.stage === 'shopping', complete = o.stage === 'checkout', label = shopping ? 'Shopping' : complete ? 'Order summary' : 'Head to store', p = shopping ? tripShoppingProgress(o) : null; return `<section class="flow-screen"><header class="flow-head"><button data-nav="home" aria-label="Back to offers">${icon('chevron', 'back-icon')}</button><h1>${label}</h1><button data-action="trip-help" aria-label="Trip help">${icon('help')}</button></header>${shopping ? `<div class="shop-order-meta"><div class="eyebrow">In progress · ${esc(o.id)}</div><strong>${esc(o.store)}</strong><p>${p.found} of ${p.total} units recorded · ${esc(tripStore(o)?.city || o.zone)}</p></div>${tripShoppingRows(o)}<div class="trip-shopping-notes">Match each requested barcode before moving on.<br>Record every unit in the listed quantity.<br><div class="actions"><button class="secondary" data-action="add-trip-item">Add item to this order</button><button class="primary" data-action="scan-trip-item">${icon('scan')}Scan &amp; add</button></div></div>` : complete ? `<div class="flow-body"><h2>${esc(receiptPaymentPresentation({ kind: 'trip-summary', paymentStatus: o.paymentStatus }).label)}</h2><p>Review the item details and shopping location.</p>${storeDirectionsMarkup(o)}<button class="secondary full" data-action="retail-receipt">View order summary</button></div>` : `<div class="ref-route-map" aria-hidden="true"><span>${esc(String(o.miles))} mi remaining</span></div><div class="flow-body"><h2>Head to your selected store.</h2><p>Open directions in your maps app, then confirm when you arrive.</p><div class="store-journey-art" aria-hidden="true">${icon('pin')}</div>${storeDirectionsMarkup(o)}<p class="trip-location-note">The address is saved with this trip. Location and travel progress are not tracked.</p></div>`}<footer class="flow-footer"><div class="flow-pay"><span>Estimated trip pay</span><strong>${money(total(o))}</strong></div><button class="primary full" data-action="${shopping ? (tripShoppingReady(o) ? 'checkout' : 'scan-next-trip-item') : complete ? 'start-delivery' : 'arrive-store'}">${shopping ? (tripShoppingReady(o) ? 'Review order summary' : tripUnitsReady(o) ? 'Recheck item prices' : 'Scan next item') : complete ? 'Continue delivery' : 'I’ve arrived'}</button><button class="flow-cancel" data-action="cancel">Cancel trip</button></footer></section>`; }
     function tripShownTotal(o) { const tax = tripTaxSnapshot(o); return Number.isSafeInteger(tax.totalCents) ? tax.totalCents : linesSubtotal(ensureTripShopping(o)); }
     function tripTaxSnapshot(o) { const lines = ensureTripShopping(o).map(i => ({ id: i.id, name: i.name, code: tripExpectedBarcode(i) || i.code, unitPriceCents: i.price, qty: i.qty, price: i.price, taxTreatment: i.taxTreatment || 'auto' })); const snapshot = window.OrderTax?.calculate?.(lines, { basis: 'store', storeRatePercent: 7 }, tripStore(o)); const flat = flatOrderTax(lines); if (snapshot?.ready)
@@ -584,10 +609,11 @@
         return; const prior = state.shoppingHistory.find(r => r.tripId === o.id); if (prior) {
         state.retailReceipt = prior;
         o.stage = 'checkout';
+        receiptPane = 'checkout';
         save();
         close();
         return go('receipt');
-    } const typedCustomer = cleanCustomerName($('#checkout-customer')?.value), tax = JSON.parse(JSON.stringify(tripTaxSnapshot(o))), store = tripStore(o), receipt = { orderId: 'DK-T-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + '-' + Math.random().toString(36).slice(2, 12)).toUpperCase(), tripId: o.id, kind: 'trip-summary', driverName: window.DriverAccount?.getProfile?.().name || '', store: o.store, storeSnapshot: store ? JSON.parse(JSON.stringify(store)) : null, storeRole: 'selected-shopping-location', mode: 'Shopping trip', status: 'saved', paymentStatus: 'not-processed', customerName: typedCustomer || (Array.isArray(o.customers) ? String(o.customers[0] || '').slice(0, 120) : ''), capturedScans: JSON.parse(JSON.stringify(o.capturedScans || [])), lines: ensureTripShopping(o).map(i => JSON.parse(JSON.stringify({ ...i, serials: tripSerials(o, i) }))), subtotal: tax.subtotalCents, tax: tax.taxCents, total: tax.totalCents, taxSnapshot: tax, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; o.stage = 'checkout'; o.receiptId = receipt.orderId; save(); close(); go('receipt'); }
+    } const typedCustomer = cleanCustomerName($('#checkout-customer')?.value), tax = JSON.parse(JSON.stringify(tripTaxSnapshot(o))), store = tripStore(o), receipt = { orderId: 'DK-T-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + '-' + Math.random().toString(36).slice(2, 12)).toUpperCase(), tripId: o.id, kind: 'trip-summary', driverName: window.DriverAccount?.getProfile?.().name || '', store: o.store, storeSnapshot: store ? JSON.parse(JSON.stringify(store)) : null, storeRole: 'selected-shopping-location', mode: 'Shopping trip', status: 'saved', paymentStatus: 'not-processed', customerName: typedCustomer || (Array.isArray(o.customers) ? String(o.customers[0] || '').slice(0, 120) : ''), capturedScans: JSON.parse(JSON.stringify(o.capturedScans || [])), lines: ensureTripShopping(o).map(i => JSON.parse(JSON.stringify({ ...i, serials: tripSerials(o, i) }))), subtotal: tax.subtotalCents, tax: tax.taxCents, total: tax.totalCents, taxSnapshot: tax, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; o.stage = 'checkout'; o.receiptId = receipt.orderId; receiptPane = 'checkout'; save(); close(); go('receipt'); }
     function orderedLines() { return [{ id: 'ordered-1', code: 'CG-ITEM-1001', name: 'Fresh produce', qty: 2, price: 249 }, { id: 'ordered-2', code: 'CG-ITEM-1002', name: 'Pantry essentials', qty: 2, price: 399 }, { id: 'ordered-3', code: 'CG-ITEM-1003', name: 'Household items', qty: 2, price: 449 }]; }
     function clubText(value) { return /sam'?s\s*club/i.test(String(value || '')); }
     function clubStore(store) { if (!store || typeof store !== 'object')
@@ -1027,9 +1053,11 @@
     function finalizeBasket(id) { const b = state.basket, store = selectedPickupStore(); if (b.id !== id || !b.items.length)
         return; const tax = calculateBasketTax(); const prior = state.shoppingHistory.find(r => r.orderId === id); if (prior) {
         state.retailReceipt = prior;
+        receiptPane = 'checkout';
+        receiptReturn = 'checkout';
         close();
         return go('receipt');
-    } const lines = basketLinesForReceipt(b.items).map(snapshotShoppingLine), scans = matchReceiptScans(lines, b.capturedScans), taxSnapshot = JSON.parse(JSON.stringify(tax)), knownSubtotal = linesSubtotal(lines), receipt = { orderId: b.id, kind: 'independent', driverName: window.DriverAccount?.getProfile?.().name || '', customerName: cleanCustomerName($('#checkout-customer')?.value), store: store?.name || 'Location not selected', storeSnapshot: store ? { ...store } : null, storeRole: 'selected-shopping-location', mode: 'Website items', status: 'saved', paymentStatus: 'not-processed', timeZone: savedOrderTimeZone({ storeSnapshot: store }), lines, capturedScans: scans, subtotal: Number.isSafeInteger(taxSnapshot.subtotalCents) ? taxSnapshot.subtotalCents : knownSubtotal, tax: Number.isSafeInteger(taxSnapshot.taxCents) ? taxSnapshot.taxCents : null, total: Number.isSafeInteger(taxSnapshot.totalCents) ? taxSnapshot.totalCents : knownSubtotal, taxSnapshot, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; state.basket = newBasket(); receiptPane = 'kiosk'; save(); close(); go('receipt'); toast('Scan this barcode at self-checkout.'); }
+    } const lines = basketLinesForReceipt(b.items).map(snapshotShoppingLine), scans = matchReceiptScans(lines, b.capturedScans), taxSnapshot = JSON.parse(JSON.stringify(tax)), knownSubtotal = linesSubtotal(lines), receipt = { orderId: b.id, kind: 'independent', driverName: window.DriverAccount?.getProfile?.().name || '', customerName: cleanCustomerName($('#checkout-customer')?.value), store: store?.name || 'Location not selected', storeSnapshot: store ? { ...store } : null, storeRole: 'selected-shopping-location', mode: 'Website items', status: 'saved', paymentStatus: 'not-processed', timeZone: savedOrderTimeZone({ storeSnapshot: store }), lines, capturedScans: scans, subtotal: Number.isSafeInteger(taxSnapshot.subtotalCents) ? taxSnapshot.subtotalCents : knownSubtotal, tax: Number.isSafeInteger(taxSnapshot.taxCents) ? taxSnapshot.taxCents : null, total: Number.isSafeInteger(taxSnapshot.totalCents) ? taxSnapshot.totalCents : knownSubtotal, taxSnapshot, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; state.basket = newBasket(); receiptPane = 'checkout'; receiptReturn = 'checkout'; save(); close(); go('receipt'); toast('Scan this barcode at self-checkout.'); }
     function receiptLineMarkup(lines) { return lines.map(i => `<div class="item-line"><span><strong style="font-weight:600">${esc(i.name)}</strong><br><small>${i.qty} × ${money(i.price)}${i.code ? ' · ' + esc(productCodeLabel(i.code)) : ''}</small>${productSource(i)}</span><strong>${money(lineAmount(i))}</strong></div>`).join(''); }
     function privateSetup() {
         const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1180,6 +1208,7 @@
             return toast(name ? 'Customer name saved.' : 'Customer name cleared.');
         }
         if (a === 'view-order-summary') {
+            receiptReturn = receiptPane === 'checkout' ? 'checkout' : 'pass';
             receiptPane = 'summary';
             const receipt = state.retailReceipt?.tripId === o?.id ? state.retailReceipt : state.shoppingHistory.find(r => r.tripId === o?.id);
             if (receipt)
@@ -1188,8 +1217,16 @@
                 return go('receipt');
             return render();
         }
+        if (a === 'show-self-checkout') {
+            receiptPane = 'checkout';
+            receiptReturn = 'checkout';
+            if (screen !== 'receipt')
+                return go('receipt');
+            return render();
+        }
         if (a === 'show-exit-pass') {
             receiptPane = 'pass';
+            receiptReturn = 'pass';
             if (screen !== 'receipt')
                 return go('receipt');
             return render();
