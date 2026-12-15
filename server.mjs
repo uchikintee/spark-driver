@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { extname, resolve, sep } from 'node:path';
 import { handleCatalog } from './lib/catalog-routes.mjs';
 import { handleOrderStatus } from './lib/order-status.mjs';
+import { handleSharedOrders } from './lib/order-ledger.mjs';
 import { allowedHost, createSetupHandler, publicProtocol } from './lib/setup-routes.mjs';
 
 const root = fileURLToPath(new URL('./public/', import.meta.url));
@@ -62,7 +63,7 @@ async function readBody(request) {
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 8192) throw Object.assign(new Error('BODY_TOO_LARGE'), { status: 413 });
+    if (size > 524288) throw Object.assign(new Error('BODY_TOO_LARGE'), { status: 413 });
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -99,6 +100,19 @@ async function handleRequest(request, response) {
         const headers = new Headers();
         for (const h of ['origin', 'sec-fetch-site', 'content-type']) if (request.headers[h]) headers.set(h, request.headers[h]);
         const result = await handleSetup(new Request(new URL(request.url, base), { method: request.method, headers, body: request.method === 'POST' ? body : undefined }));
+        response.writeHead(result.status, Object.fromEntries(result.headers));
+        response.end(request.method === 'HEAD' ? undefined : Buffer.from(await result.arrayBuffer()));
+        return;
+      }
+      if (new URL(request.url, base).pathname === '/api/orders') {
+        let body;
+        if (request.method === 'POST') {
+          try { body = await readBody(request); }
+          catch (error) { return fail(error.status || 400, 'The order list could not be read.'); }
+        } else if (!['GET', 'HEAD'].includes(request.method)) return fail(405, 'Use GET or POST.');
+        const headers = new Headers();
+        for (const h of ['origin', 'sec-fetch-site', 'authorization', 'content-type']) if (request.headers[h]) headers.set(h, request.headers[h]);
+        const result = await handleSharedOrders(new Request(new URL(request.url, base), { method: request.method, headers, body: request.method === 'POST' ? body : undefined }));
         response.writeHead(result.status, Object.fromEntries(result.headers));
         response.end(request.method === 'HEAD' ? undefined : Buffer.from(await result.arrayBuffer()));
         return;

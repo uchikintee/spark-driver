@@ -130,6 +130,10 @@
         profile = safeProfile({...profile, name: body.name});
         try { global.localStorage.setItem(storageKey, JSON.stringify(profile)); }
         catch { /* The session can still continue if the profile cannot be stored. */ }
+        if (typeof body.token === 'string' && body.token) {
+          try { global.localStorage.setItem('driver-kit:sync-token:v1', body.token); }
+          catch { /* Order sharing asks for the password again if this token cannot be stored. */ }
+        }
       }
     } catch {
       notice = 'Could not reach the server. Check your connection and try again.';
