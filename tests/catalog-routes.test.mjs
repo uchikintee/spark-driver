@@ -23,6 +23,18 @@ test('catalog routes reject foreign origins, unknown endpoints, wrong methods an
   await expectError(request('search?scope=online&q=soap&itemId=1'), 400, 'INVALID_QUERY');
 });
 
+test('partner item links are limited to Roadie pickup stores', async (t) => {
+  await expectError(request('link?url=' + encodeURIComponent('http://www.homedepot.com/p/hammer')), 400, 'INVALID_QUERY');
+  await expectError(request('link?url=' + encodeURIComponent('https://evil.example/p/hammer')), 400, 'INVALID_QUERY');
+  t.mock.method(globalThis, 'fetch', async () => new Response('<html><meta property="og:title" content="HDX Hammer"><title>ignored</title></html>', { headers: { 'content-type': 'text/html' } }));
+  const response = await handleCatalog(request('link?url=' + encodeURIComponent('https://www.homedepot.com/p/HDX-Hammer/123')));
+  assert.equal(response.status, 200);
+  const { product, provider } = await response.json();
+  assert.equal(provider, 'store-link');
+  assert.equal(product.retailer, 'Home Depot');
+  assert.equal(product.name, 'HDX Hammer');
+});
+
 test('catalog uses server configuration, validates the actual product and caches equivalent lookups', async t => {
   const previous = process.env.BLUECART_API_KEY;
   t.after(() => {

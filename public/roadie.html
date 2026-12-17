@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#00a86b">
+<meta name="theme-color" content="#0B8A78">
+<link rel="manifest" href="/roadie.webmanifest">
+<link rel="apple-touch-icon" href="/roadie-icon-180.png">
+<link rel="icon" type="image/png" href="/roadie-icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Roadie">
 <title>Roadie</title>
@@ -77,7 +80,7 @@ button { cursor: pointer; }
   background: #073d2c; color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; white-space: nowrap;
 }
 .banner {
-  position: absolute; left: 14px; right: 14px; top: calc(62px + var(--safe-t)); z-index: 3;
+  position: absolute; left: 14px; right: 14px; top: calc(138px + var(--safe-t)); z-index: 3;
   background: #073d2c; color: #fff; border: 0; border-radius: 14px; text-align: left;
   padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
   box-shadow: var(--shadow);
@@ -159,6 +162,9 @@ button { cursor: pointer; }
   width: 100%; height: 52px; border-radius: 12px; font-size: 17px; font-weight: 750; border: 0;
 }
 .btn { background: var(--green); color: #fff; }
+.btn.blue { background: #0071ce; }
+.btn.blue:active { background: #004f9a; }
+.add-hit { margin-top: 8px; height: 36px; border: 0; border-radius: 8px; background: #0071ce; color: #fff; font-weight: 750; padding: 0 12px; }
 .btn:active { background: var(--green-d); }
 .btn:disabled { background: #c5d0c9; }
 .btn-ghost { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); margin-top: 8px; }
@@ -206,10 +212,24 @@ button { cursor: pointer; }
 .modal p { margin: 0 0 14px; color: var(--muted); }
 .empty { padding: 28px 18px; color: var(--muted); text-align: center; }
 .check { display: flex; gap: 10px; align-items: center; font-weight: 650; margin: 12px 0; }
+.logos { position: absolute; z-index: 3; top: calc(60px + var(--safe-t)); left: 0; right: 0; display: flex; gap: 8px; overflow: auto; padding: 0 12px 6px; }
+.logo-btn { flex: none; width: 72px; border: 0; background: #fff; border-radius: 16px; padding: 8px 6px 7px; box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; gap: 4px; color: #24302c; font-size: 10px; font-weight: 750; }
+.logo-btn i { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: #fff; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: -.03em; }
+.logo-btn.on { outline: 2px solid #0B8A78; }
+.look-btn { right: 62px; }
+.lookup-box { padding: 14px 16px 0; }
+.lookup-box input { width: 100%; height: 48px; border-radius: 12px; border: 1.5px solid var(--line); padding: 0 14px; font-size: 16px; }
+.hit { display: grid; grid-template-columns: 64px 1fr; gap: 12px; background: #fff; margin: 10px 12px; border-radius: 14px; padding: 10px; box-shadow: inset 0 0 0 1px var(--line); }
+.hit img { width: 64px; height: 64px; object-fit: contain; background: #f4f7f5; border-radius: 8px; }
+.hit strong { display: block; font-size: 14px; }
+.hit p { margin: 2px 0; color: var(--muted); font-size: 12px; }
+.hit b { color: var(--pay); }
 </style>
 </head>
 <body>
 <div class="app" id="app"></div>
+<script src="/assets/stores.js?v=6"></script>
+<script src="/assets/catalog-data.js"></script>
 <script>
 const KEY = 'roadie-driver:v1';
 
@@ -236,13 +256,30 @@ function seed() {
     ], false, 40, 68, 'block'),
     gig('pet', 'PetSmart', 'Large', '1 bag · 40 lb', '40 lb', 'Car', 5.5, 18, 22.4, 35, 95, 'PetSmart', '4500 Warden Rd', 'North Little Rock, AR', 'Dog food. Keep it dry.', [{ name: 'Morgan S.', address: '77 Lakewood Dr', city: 'Sherwood, AR', note: 'Garage side.' }], false, 70, 40),
     gig('wm', 'Walmart', 'Medium', '3 bags', '19 lb', 'Car', 3.4, 14, 15.75, 30, 70, 'Walmart Supercenter', '7000 W 65th St', 'Little Rock, AR', 'Pickup is at the online order desk.', [{ name: 'Taylor K.', address: '255 Baseline Rd', city: 'Little Rock, AR', note: 'Photo of the bags at the door.' }], false, 56, 72),
-    gig('hd2', 'Home Depot', 'Huge', 'Washer', '180 lb', 'Pickup truck', 13.1, 34, 63, 80, 180, 'Home Depot #214', '1801 McCain Blvd', 'North Little Rock, AR', 'Team lift with store staff. Bring blankets.', [{ name: 'Riley J.', address: '5 Ranch Rd', city: 'Maumelle, AR', note: 'Inside the garage. Signature required.' }], true, 30, 62, 'xl')
+    gig('hd2', 'Home Depot', 'Huge', 'Washer', '180 lb', 'Pickup truck', 13.1, 34, 63, 80, 180, 'Home Depot #214', '1801 McCain Blvd', 'North Little Rock, AR', 'Team lift with store staff. Bring blankets.', [{ name: 'Riley J.', address: '5 Ranch Rd', city: 'Maumelle, AR', note: 'Inside the garage. Signature required.' }], true, 30, 62, 'xl'),
+    gig('ts', 'Tractor Supply', 'Large', '1 pallet', '48 lb', 'Pickup truck', 9.4, 24, 28, 45, 110, 'Tractor Supply', '4000 E Kiehl Ave', 'Sherwood, AR', 'Load at the garden gate.', [{ name: 'Casey L.', address: '12 Oak Grove Rd', city: 'Jacksonville, AR', note: 'Driveway.' }], false, 18, 30),
+    gig('wg', 'Walgreens', 'Small', '1 bag', '3 lb', 'Car', 1.8, 8, 9.75, 20, 50, 'Walgreens', '1100 S University Ave', 'Little Rock, AR', 'Bag is at the pharmacy counter.', [{ name: 'Noah B.', address: '640 Broadway', city: 'Little Rock, AR', note: 'Hand to recipient.' }], false, 78, 34),
+    gig('az', 'AutoZone', 'Medium', '1 battery', '36 lb', 'Car', 6.1, 18, 19.4, 35, 90, 'AutoZone', '2700 Cantrell Rd', 'Little Rock, AR', 'Keep the battery upright.', [{ name: 'Jamie T.', address: '88 Markham St', city: 'Little Rock, AR', note: 'Side entrance.' }], false, 44, 22)
   ];
 }
 
+function retailerId(title) {
+  const t = String(title || '').toLowerCase();
+  if (t.includes('walmart')) return 'walmart';
+  if (t.includes('home depot')) return 'homedepot';
+  if (t.includes('best buy')) return 'bestbuy';
+  if (t.includes('cvs')) return 'cvs';
+  if (t.includes('petsmart')) return 'petsmart';
+  if (t.includes('tractor')) return 'tractor';
+  if (t.includes('walgreen')) return 'walgreens';
+  if (t.includes('autozone')) return 'autozone';
+  if (t.includes('airport')) return 'airport';
+  if (t.includes('roadiexd')) return 'xd';
+  return 'other';
+}
 function gig(id, title, size, items, weight, vehicle, miles, minutes, pay, pickupIn, deliverIn, pName, pAddress, pCity, note, drops, signature, x, y, kind) {
   return {
-    id, title, size, items, weight, vehicle, miles, minutes, pay, note, drops, signature, x, y,
+    id, title, retailer: retailerId(title), size, items, weight, vehicle, miles, minutes, pay, note, drops, signature, x, y,
     kind: kind || '',
     pickupBy: clock(pickupIn),
     deliverBy: clock(deliverIn),
@@ -268,6 +305,12 @@ function fresh() {
     gigId: null,
     sheet: 'peek',
     filter: 'all',
+    retailer: 'all',
+    lookupQuery: '',
+    lookupResults: [],
+    lookupNearby: [],
+    lookupError: '',
+    lookupBusy: false,
     help: false,
     cash: false,
     toast: '',
@@ -285,13 +328,17 @@ function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!saved || !Array.isArray(saved.gigs)) return fresh();
-    return Object.assign(fresh(), saved, { toast: '', help: false, cash: false });
+    const next = Object.assign(fresh(), saved, { toast: '', help: false, cash: false, lookupBusy: false, lookupError: '' });
+    const ids = new Set(next.gigs.map((g) => g.id));
+    for (const g of seed()) if (!ids.has(g.id)) next.gigs.push(g);
+    next.gigs.forEach((g) => { g.retailer = retailerId(g.title); });
+    return next;
   } catch {
     return fresh();
   }
 }
 function save() {
-  const copy = Object.assign({}, state, { toast: '', help: false, cash: false });
+  const copy = Object.assign({}, state, { toast: '', help: false, cash: false, lookupResults: [], lookupNearby: [], lookupBusy: false, lookupError: '' });
   localStorage.setItem(KEY, JSON.stringify(copy));
 }
 function current() {
@@ -304,6 +351,7 @@ function activeGig() {
 function visibleGigs() {
   return state.gigs.filter((g) => {
     if (g.status !== 'open' && g.status !== 'offered') return false;
+    if (state.retailer && state.retailer !== 'all' && g.retailer !== state.retailer) return false;
     if (state.filter === 'all') return true;
     if (state.filter === 'asap') return g.minutes <= 20;
     if (state.filter === 'xl') return g.size === 'Huge' || g.size === 'XL';
@@ -331,6 +379,36 @@ function tabs() {
   return `<nav class="tabs">${items.map(([id, label, icon]) => `<button type="button" data-tab="${id}" class="${state.tab === id ? 'on' : ''}">${icon}${label}</button>`).join('')}</nav>`;
 }
 
+const RETAILERS = [
+  ['all', 'All', '#123c38', 'All'],
+  ['walmart', 'Walmart', '#0071ce', 'W'],
+  ['homedepot', 'Home Depot', '#f96302', 'HD'],
+  ['bestbuy', 'Best Buy', '#0046be', 'BB'],
+  ['cvs', 'CVS', '#cc0000', 'CVS'],
+  ['petsmart', 'PetSmart', '#e31837', 'P'],
+  ['tractor', 'Tractor Supply', '#c8102e', 'TS'],
+  ['walgreens', 'Walgreens', '#e31837', 'WG'],
+  ['autozone', 'AutoZone', '#ff6600', 'AZ'],
+  ['michaels', 'Michaels', '#e11d2e', 'M'],
+  ['floor', 'Floor & Decor', '#1f4e79', 'FD'],
+  ['dicks', "Dick's", '#006554', 'DS'],
+  ['lowes', "Lowe's", '#004990', 'L'],
+  ['staples', 'Staples', '#cc0000', 'S'],
+  ['officedepot', 'Office Depot', '#d1202f', 'OD']
+];
+function selectedRetailer() {
+  return RETAILERS.find((row) => row[0] === state.retailer) || RETAILERS[0];
+}
+function placeLabel() {
+  if (state.retailer && state.retailer !== 'all' && state.retailer !== 'walmart') return selectedRetailer()[1];
+  const store = window.StoreSelection?.get?.();
+  if (store?.city) return store.city + (store.state ? ', ' + store.state : '');
+  if (store?.name) return store.name;
+  return "What's near";
+}
+function logoRow() {
+  return `<div class="logos">${RETAILERS.map(([id, name, color, mark]) => `<button type="button" class="logo-btn ${state.retailer === id ? 'on' : ''}" data-retailer="${id}" aria-label="${esc(name)}"><i style="background:${color}">${esc(mark)}</i>${esc(name)}</button>`).join('')}</div>`;
+}
 function header(title, back) {
   return `<header class="top">${back ? `<button class="icon-btn" type="button" data-action="back" aria-label="Back">${I.back}</button>` : '<span class="icon-btn"></span>'}<h1>${esc(title)}</h1></header>`;
 }
@@ -349,8 +427,10 @@ function mapScreen() {
       <path d="M-8 8 C 30 40, 60 10, 110 46" stroke="#f2d27a" stroke-width="2.2" fill="none"/>
     </svg>
     ${pins}
-    <button class="loc-chip" type="button" data-action="sheet">Little Rock, AR</button>
+    <button class="loc-chip" type="button" data-action="location">${esc(placeLabel())}</button>
+    <button class="filter-btn look-btn" type="button" data-action="lookup" aria-label="Look up items"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
     <button class="filter-btn" type="button" data-action="sheet" aria-label="Filters">${I.filter}</button>
+    ${logoRow()}
     ${active ? `<button class="banner" type="button" data-action="resume"><span><small>Gig in progress</small><strong>${esc(active.title)} · ${money(active.pay)}</strong></span><span>Resume</span></button>` : ''}
     <section class="sheet">
       <button class="grab" type="button" data-action="toggle-sheet" aria-label="Gig list"><span></span></button>
@@ -382,7 +462,7 @@ function detailScreen(g) {
       <div class="stop"><i class="dot go"></i><div><small>PICKUP · BY ${esc(g.pickupBy)}</small><strong>${esc(g.pickup.name)}</strong><p>${esc(g.pickup.address)}<br>${esc(g.pickup.city)}</p></div></div>
       ${drops}
     </section>
-    <section class="card"><h2>ITEM</h2><strong>${esc(g.items)}</strong><p class="sub">${esc(g.weight)} · ${esc(g.note)}</p><div class="req"><span>${esc(g.vehicle)}</span><span>Photo required</span>${g.signature ? '<span>Signature</span>' : ''}${g.drops.length > 1 ? `<span>${g.drops.length} stops</span>` : ''}</div></section>
+    <section class="card"><h2>ITEM</h2><strong>${esc(g.items)}</strong><p class="sub">${esc(g.weight)} · ${esc(g.note)}</p><div class="req"><span>${esc(g.vehicle)}</span><span>Photo required</span>${g.signature ? '<span>Signature</span>' : ''}${g.drops.length > 1 ? `<span>${g.drops.length} stops</span>` : ''}</div>${orderLinesMarkup(g.lines)}</section>
   </div>
   <div class="foot">${g.status === 'open' ? '<button class="btn" type="button" data-action="offer">Submit offer</button>' : g.status === 'done' ? '<button class="btn" type="button" disabled>Completed</button>' : '<button class="btn" type="button" data-action="open" data-id="' + g.id + '">View offer</button>'}</div></div>`;
 }
@@ -486,10 +566,40 @@ function loginScreen() {
     <button class="btn" type="button" data-action="signin">Continue</button></div>`;
 }
 
+function orderLinesMarkup(lines) {
+  const rows = lines || [];
+  if (!rows.length) return '';
+  return `<div class="order-lines">${rows.map((line) => `<div class="hist"><div><strong>${esc(line.qty)} × ${esc(line.name)}</strong><div class="meta">${line.price == null ? 'Price pending' : money(line.price)}</div></div><button type="button" class="add-hit" data-action="remove-line" data-line="${esc(line.id)}">Remove</button></div>`).join('')}</div>`;
+}
+function lookupScreen() {
+  const store = window.StoreSelection?.get?.();
+  const where = store ? `${store.name} · #${store.storeId}` : "What's near · no store selected";
+  const target = activeGig();
+  const hits = (state.lookupResults || []).map((p, index) => {
+    const price = Number.isSafeInteger(p.price) ? money(p.price) : 'Price pending';
+    const img = /^https:/.test(String(p.image || '')) ? `<img src="${esc(p.image)}" alt="">` : '<img alt="">';
+    return `<article class="hit">${img}<div><strong>${esc(p.name || 'Item')}</strong><p>${esc(p.brand || p.size || '')}</p><b>${price}</b><button type="button" class="add-hit" data-action="add-hit" data-hit="${index}">Add to order</button></div></article>`;
+  }).join('');
+  const nearby = (state.lookupNearby || []).map((s) => `<div class="hist"><div><strong>${esc(s.name)}</strong><div class="meta">${esc(s.address || '')}</div></div></div>`).join('');
+  const mine = target ? (target.lines || []) : (state.orderLines || []);
+  return `<div class="stage"><div class="page">${header('Look up', true)}
+    <div class="lookup-box">
+      <p class="sub">${esc(where)}. ${state.retailer && state.retailer !== 'all' && state.retailer !== 'walmart' ? 'Paste a ' + esc(selectedRetailer()[1]) + ' item link.' : 'Paste an item link from a Roadie store, or search Walmart by name.'}</p>
+      <input id="lookup-q" type="search" value="${esc(state.lookupQuery || '')}" placeholder="${state.retailer && state.retailer !== 'all' && state.retailer !== 'walmart' ? esc(selectedRetailer()[1]) + ' item link' : 'Store link, barcode, or Walmart name'}" aria-label="Item search">
+    </div>
+    <div class="foot" style="border:0;background:transparent"><button class="btn blue" type="button" data-action="run-lookup" ${state.lookupBusy ? 'disabled' : ''}>${state.lookupBusy ? 'Searching…' : 'Search'}</button>
+    <button class="btn-ghost" type="button" data-action="location">Change location</button></div>
+    ${state.lookupError ? `<p class="note">${esc(state.lookupError)}</p>` : ''}
+    ${hits || (!state.lookupBusy && state.lookupQuery ? '<div class="empty">No items came back for that search.</div>' : '')}
+    <section class="card"><h2>${target ? 'THIS GIG' : 'THIS ORDER'}</h2>${mine.length ? orderLinesMarkup(mine) : '<p class="sub">Nothing added yet. Search, then tap Add to order.</p>'}</section>
+    ${nearby ? `<section class="card"><h2>NEAREST STORES</h2>${nearby}</section>` : ''}
+  </div></div>`;
+}
 function render() {
   const g = current();
   let html = '';
   if (!state.signedIn || state.screen === 'login') html = loginScreen();
+  else if (state.screen === 'lookup') html = lookupScreen();
   else if (state.screen === 'detail' && g) html = detailScreen(g);
   else if (state.screen === 'offer' && g) html = offerScreen(g);
   else if (state.screen === 'active' && g) html = activeScreen(g);
@@ -515,8 +625,16 @@ function setStep(g, step) {
 }
 
 document.getElementById('app').addEventListener('click', (event) => {
-  const el = event.target.closest('[data-action], [data-tab], [data-filter]');
+  const el = event.target.closest('[data-action], [data-tab], [data-filter], [data-retailer]');
   if (!el) return;
+  if (el.dataset.retailer) {
+    state.retailer = el.dataset.retailer;
+    state.tab = 'find';
+    state.screen = 'map';
+    save();
+    render();
+    return;
+  }
   if (el.dataset.tab) {
     state.tab = el.dataset.tab;
     state.screen = 'map';
@@ -533,7 +651,75 @@ document.getElementById('app').addEventListener('click', (event) => {
   }
   const action = el.dataset.action;
   const g = el.dataset.id ? state.gigs.find((item) => item.id === el.dataset.id) : current();
-  if (action === 'sheet' || action === 'toggle-sheet') {
+  if (action === 'location') {
+    if (state.retailer && state.retailer !== 'all' && state.retailer !== 'walmart') {
+      state.screen = 'lookup';
+      render();
+    } else if (window.StoreSelection?.open) window.StoreSelection.open();
+    else toast('The store list is still loading');
+  } else if (action === 'lookup') {
+    state.screen = 'lookup';
+    state.tab = 'find';
+    save();
+    render();
+  } else if (action === 'run-lookup') {
+    const q = document.getElementById('lookup-q')?.value.trim() || '';
+    state.lookupQuery = q;
+    if (q.length < 2) { toast('Paste a link or enter at least two characters'); return; }
+    if (!window.CatalogData?.search) { toast('The catalog has not loaded'); return; }
+    state.lookupBusy = true;
+    state.lookupError = '';
+    state.screen = 'lookup';
+    render();
+    const store = window.StoreSelection?.get?.();
+    const options = { scope: store ? 'store' : 'online', storeId: store?.storeId };
+    let host = '';
+    try { host = new URL(q).hostname.replace(/^www\./, ''); } catch { /* A name or barcode is not a link. */ }
+    const partnerLink = /^(homedepot|bestbuy|cvs|petsmart|tractorsupply|walgreens|autozone|michaels|flooranddecor|dickssportinggoods|lowes|acehardware|staples|officedepot)\.com$/.test(host);
+    const walmartLink = host === 'walmart.com';
+    const branded = state.retailer && state.retailer !== 'all' && state.retailer !== 'walmart';
+    if (branded && !partnerLink) {
+      state.lookupBusy = false;
+      state.lookupError = 'Paste a ' + selectedRetailer()[1] + ' item link.';
+      render();
+      return;
+    }
+    const kind = window.CatalogData.inputType?.(q) || 'search';
+    const job = partnerLink
+      ? fetch('/api/catalog/link?url=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } }).then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error?.message || 'That store link could not be read.');
+        const item = body.product || {};
+        return { products: [{ name: item.name, brand: item.retailer, price: null, image: item.image || '', url: item.url }], nearbyStores: [] };
+      })
+      : (walmartLink || kind === 'walmart' || kind === 'barcode')
+      ? window.CatalogData.lookup(q, options).then((product) => ({ products: product ? [product] : [], nearbyStores: [] }))
+      : window.CatalogData.search(q, options);
+    job.then((result) => {
+      state.lookupResults = result.products || [];
+      state.lookupNearby = result.nearbyStores || [];
+      state.lookupError = state.lookupResults.length ? '' : 'No item came back for that link.';
+    }).catch((error) => {
+      state.lookupResults = [];
+      state.lookupNearby = [];
+      state.lookupError = error.message || 'The catalog could not be reached.';
+    }).finally(() => { state.lookupBusy = false; render(); });
+  } else if (action === 'add-hit') {
+    const product = (state.lookupResults || [])[Number(el.dataset.hit)];
+    if (!product?.name) { toast('That item cannot be added'); return; }
+    const line = { id: 'ln' + Date.now().toString(36), name: String(product.name).slice(0, 180), qty: 1, price: Number.isSafeInteger(product.price) ? product.price : null, url: String(product.url || product.walmartUrl || product.retailerOffer?.url || '').slice(0, 300) };
+    const gig = activeGig();
+    if (gig) { gig.lines = gig.lines || []; gig.lines.push(line); }
+    else { state.orderLines = state.orderLines || []; state.orderLines.push(line); }
+    toast('Added to the order');
+    save();
+  } else if (action === 'remove-line') {
+    const id = el.dataset.line;
+    state.orderLines = (state.orderLines || []).filter((line) => line.id !== id);
+    state.gigs.forEach((gig) => { if (Array.isArray(gig.lines)) gig.lines = gig.lines.filter((line) => line.id !== id); });
+    save();
+    render();
+  } else if (action === 'sheet' || action === 'toggle-sheet') {
     state.sheet = state.sheet === 'open' ? 'peek' : 'open';
     save();
     render();
@@ -727,6 +913,10 @@ function shrink(dataUrl, done) {
 }
 
 if (!state.proof) state.proof = {};
+state.retailer = state.retailer || 'all';
+state.lookupResults = state.lookupResults || [];
+state.lookupNearby = state.lookupNearby || [];
+window.addEventListener('walmart-store-change', () => render());
 render();
 </script>
 </body>
