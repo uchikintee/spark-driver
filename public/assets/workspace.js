@@ -73,7 +73,7 @@
             return '<p class="pickup-status needs-check">The shared list could not be reached. Orders already on this phone are still here.</p>';
         if (!window.OrderSync?.ready?.()) {
             const suggested = /driver\s*[12]/i.test(window.DriverAccount?.getProfile?.().name || '') ? window.DriverAccount.getProfile().name : 'Driver 1';
-            return `<div class="card shared-order-gate"><h3>See orders from both phones</h3><p>Enter Driver 1 or Driver 2 and the password once. Finished orders then show on every phone.</p><form id="share-orders-form"><label class="field">Name<input name="name" autocomplete="username" value="${esc(suggested)}"></label><label class="field">Password<input name="password" type="password" autocomplete="current-password"></label><p data-share-status role="status"></p><button class="primary full" type="submit">Share orders</button></form></div>`;
+            return `<div class="card shared-order-gate"><h3>See orders from both phones</h3><p>Enter Driver 1, Driver 2, or your email and the password once. Finished orders then show on every phone.</p><form id="share-orders-form"><label class="field">Name<input name="name" autocomplete="username" value="${esc(suggested)}"></label><label class="field">Password<input name="password" type="password" autocomplete="current-password"></label><p data-share-status role="status"></p><button class="primary full" type="submit">Share orders</button></form></div>`;
         }
         return '<p class="muted label">Orders saved on any signed-in phone show here.</p>';
     }
@@ -87,7 +87,7 @@
             message.textContent = 'Checking…';
             const ok = await window.OrderSync.signIn(new FormData(form).get('name'), new FormData(form).get('password'));
             if (!ok) {
-                message.textContent = 'That name or password does not match. Use Driver 1 or Driver 2.';
+                message.textContent = 'That name or password does not match. Use Driver 1, Driver 2, or your email.';
                 return;
             }
             shareNote = '';

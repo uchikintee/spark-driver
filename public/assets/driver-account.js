@@ -124,7 +124,7 @@
       const response = await global.fetch('/api/auth/login', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({email:String(email || ''), password:String(password || '')})});
       ok = response.ok;
       const body = await response.json().catch(() => ({}));
-      if (!ok) notice = body?.error?.message || 'That name or password does not match. Use Driver 1 or Driver 2.';
+      if (!ok) notice = body?.error?.message || 'That name or password does not match. Use Driver 1, Driver 2, or your email.';
       else if (body?.name) {
         if (status === 'idle') readLocalProfile();
         profile = safeProfile({...profile, name: body.name});
@@ -156,9 +156,9 @@
     container.innerHTML = `<section class="driver-welcome">
       <div class="spark-signin-mark">${mark}</div>
       <h1>Sign up or log in to your Spark Driver account</h1>
-      <p>Sign in as Driver 1 or Driver 2.</p>
+      <p>Sign in as Driver 1, Driver 2, or your email.</p>
       <form>
-      <label>Name<input data-login-email type="text" autocomplete="username" placeholder="Driver 1" autocapitalize="words" spellcheck="false"></label>
+      <label>Name<input data-login-email type="text" autocomplete="username" placeholder="Driver 1 or email" autocapitalize="off" spellcheck="false"></label>
       <label>Password<input data-login-password type="password" autocomplete="current-password" placeholder="Password"></label>
       <button class="driver-welcome-continue" type="submit">Continue</button>
       </form>

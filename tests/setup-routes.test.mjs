@@ -50,6 +50,21 @@ test('account login accepts Driver 1 and Driver 2 and never echoes the password'
   assert.equal((await second.json()).name, 'Driver 2');
   assert.equal((await send({ email: 'Driver 1', password: 'wrong' })).status, 401);
   assert.equal((await send({ email: 'Driver 3', password: '12345678' })).status, 401);
+  const separatePassword = 'separate-pass';
+  const separate = createSetupHandler({ env: { LOGIN_EMAIL: 'Driver@Example.com', LOGIN_PASSWORD: separatePassword } });
+  const emailLogin = await separate(new Request('http://127.0.0.1:4178/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'driver@example.com', password: separatePassword })
+  }));
+  assert.equal(emailLogin.status, 200);
+  const emailBody = await emailLogin.json();
+  assert.equal(emailBody.name, 'driver@example.com');
+  assert.equal(JSON.stringify(emailBody).includes(separatePassword), false);
+  const emailRejected = await separate(new Request('http://127.0.0.1:4178/api/auth/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'driver@example.com', password: '12345678' })
+  }));
+  assert.equal(emailRejected.status, 401);
   const browser = await handle(new Request('https://spark-driver.onrender.com/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: 'https://spark-driver.onrender.com', 'sec-fetch-site': 'same-origin' },
