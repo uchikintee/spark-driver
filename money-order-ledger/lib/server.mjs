@@ -1,0 +1,317 @@
+import { createServer as createHttpServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+import { isOurSerialFormat, LedgerError } from './money.mjs';
+
+const SALE_MESSAGE = Object.freeze({
+  not_ours: 'Not our serial',
+  stopped: 'Stopped',
+  already_sold: 'Already sold',
+});
+
+function sameSecret(left, right) {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  if (a.length === 0 || a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function send(res, status, body) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': Buffer.byteLength(payload),
+  });
+  res.end(payload);
+}
+
+function bearer(req) {
+  const header = req.headers.authorization;
+  if (typeof header !== 'string') return null;
+  const match = /^Bearer (\S+)$/.exec(header);
+  if (!match || match[1].length > 256) return null;
+  return match[1];
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 16 * 1024) throw new LedgerError(413, 'body_too_large', 'Request body is too large');
+    chunks.push(chunk);
+  }
+  if (size === 0) return {};
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (value == null || typeof value !== 'object' || Array.isArray(value)) {
+      throw new LedgerError(400, 'invalid_json', 'JSON object required');
+    }
+    return value;
+  } catch (error) {
+    if (error instanceof LedgerError) throw error;
+    throw new LedgerError(400, 'invalid_json', 'JSON object required');
+  }
+}
+
+function match(method, path) {
+  if (method === 'GET' && path === '/v1/health') return { name: 'health' };
+  if (method === 'POST' && path === '/v1/stores') return { name: 'createStore' };
+  if (method === 'POST' && path === '/v1/serials') return { name: 'createSerial' };
+  if (method === 'GET' && path === '/v1/serials') return { name: 'listSerials' };
+  if (method === 'GET' && path === '/v1/unsold-serial') return { name: 'unsoldSerial' };
+  if (method === 'POST' && path === '/v1/sessions') return { name: 'login' };
+  if (method === 'POST' && path === '/v1/sales') return { name: 'sale' };
+  if (method === 'POST' && path === '/v1/cash-outs') return { name: 'cashOut' };
+  if (method === 'GET' && path === '/v1/account') return { name: 'account' };
+  let found = /^\/v1\/serials\/(CGMO-[0-9A-F]{16})\/stop$/.exec(path);
+  if (found && method === 'POST') return { name: 'stop', serial: found[1] };
+  if (found && method === 'DELETE') return { name: 'clearStop', serial: found[1] };
+  found = /^\/v1\/serials\/(CGMO-[0-9A-F]{16})\/clear-open-pay$/.exec(path);
+  if (found && method === 'POST') return { name: 'clearOpenPay', serial: found[1] };
+  found = /^\/v1\/serials\/(CGMO-[0-9A-F]{16})$/.exec(path);
+  if (found && method === 'GET') return { name: 'getSerial', serial: found[1] };
+  found = /^\/v1\/cash-outs\/(CGMO-[0-9A-F]{16})\/confirm$/.exec(path);
+  if (found && method === 'POST') return { name: 'confirm', serial: found[1] };
+  return null;
+}
+
+function requireCompany(auth) {
+  if (!auth) throw new LedgerError(401, 'unauthorized', 'Company login required');
+  if (auth.role !== 'company') throw new LedgerError(403, 'company_only', 'Company only');
+}
+
+function requireStore(auth) {
+  if (!auth) throw new LedgerError(401, 'unauthorized', 'Store login required');
+  if (auth.role !== 'store') throw new LedgerError(403, 'store_login_required', 'Store login required');
+}
+
+function sameTerminal(body, auth) {
+  if (body.storeId !== auth.storeId || body.terminalId !== auth.terminalId) {
+    throw new LedgerError(403, 'terminal_mismatch', 'Store and terminal must match the signed-in terminal');
+  }
+}
+
+function saleResponse(result) {
+  if (!result.accepted) {
+    return {
+      status: 409,
+      body: { accepted: false, reason: result.reason, message: SALE_MESSAGE[result.reason] || result.reason },
+    };
+  }
+  const serial = result.serial;
+  return {
+    status: 200,
+    body: {
+      accepted: true,
+      serial: serial.serial,
+      amount: serial.amount,
+      sold: serial.sold,
+      unpaid: serial.unpaid,
+      paid: serial.paid,
+      stopped: serial.stopped,
+      storeId: serial.storeId,
+      terminalId: serial.terminalId,
+      soldAt: serial.soldAt,
+    },
+  };
+}
+
+export function createServer({ ledger, companyToken }) {
+  if (typeof companyToken !== 'string' || companyToken.length < 16 || /\s/.test(companyToken)) {
+    throw new LedgerError(500, 'config', 'COMPANY_TOKEN must be at least 16 characters with no whitespace');
+  }
+
+  return createHttpServer(async (req, res) => {
+    try {
+      const url = new URL(req.url || '/', 'http://127.0.0.1');
+      const route = match(req.method || 'GET', url.pathname);
+      if (!route) {
+        send(res, 404, { error: 'not_found' });
+        return;
+      }
+      if (route.name === 'health') {
+        send(res, 200, { ok: true, service: 'money-order-ledger' });
+        return;
+      }
+
+      const token = bearer(req);
+      let auth = null;
+      if (token) {
+        if (sameSecret(token, companyToken)) {
+          auth = { role: 'company' };
+        } else {
+          const storeSession = ledger.session(token);
+          if (storeSession) auth = { role: 'store', storeId: storeSession.storeId, terminalId: storeSession.terminalId };
+        }
+      }
+
+      if (route.name === 'login') {
+        const body = await readJson(req);
+        const result = ledger.login({
+          storeId: body.storeId,
+          password: body.password,
+          terminalId: body.terminalId,
+        });
+        if (!result.ok) {
+          send(res, 401, { error: 'login_failed', message: 'Login failed' });
+          return;
+        }
+        send(res, 200, { token: result.token, storeId: result.storeId, terminalId: result.terminalId });
+        return;
+      }
+
+      if (route.name === 'createStore') {
+        requireCompany(auth);
+        const body = await readJson(req);
+        send(res, 201, ledger.company.createStore({ name: body.name }));
+        return;
+      }
+
+      if (route.name === 'createSerial') {
+        requireCompany(auth);
+        await readJson(req);
+        const created = ledger.company.createSerial();
+        if (!isOurSerialFormat(created.serial)) throw new Error('serial format drifted');
+        send(res, 201, created);
+        return;
+      }
+
+      if (route.name === 'listSerials') {
+        requireCompany(auth);
+        send(res, 200, { serials: ledger.company.listSerials() });
+        return;
+      }
+
+      if (route.name === 'getSerial') {
+        requireCompany(auth);
+        const serial = ledger.company.getSerial(route.serial);
+        if (!serial) {
+          send(res, 404, { error: 'not_found' });
+          return;
+        }
+        send(res, 200, serial);
+        return;
+      }
+
+      if (route.name === 'stop' || route.name === 'clearStop' || route.name === 'clearOpenPay') {
+        requireCompany(auth);
+        const result = ledger.company[route.name](route.serial);
+        if (!result.ok) {
+          send(res, result.status, { ok: false, reason: result.reason });
+          return;
+        }
+        send(res, 200, result.serial);
+        return;
+      }
+
+      if (route.name === 'unsoldSerial') {
+        requireStore(auth);
+        const next = ledger.nextUnsold();
+        if (!next) {
+          send(res, 409, { reason: 'none_available', message: 'No unsold serial is available' });
+          return;
+        }
+        send(res, 200, { serial: next.serial });
+        return;
+      }
+
+      if (route.name === 'account') {
+        requireStore(auth);
+        send(res, 200, ledger.account(auth.storeId));
+        return;
+      }
+
+      if (route.name === 'sale') {
+        requireStore(auth);
+        const body = await readJson(req);
+        sameTerminal(body, auth);
+        const result = ledger.sell({
+          storeId: auth.storeId,
+          terminalId: auth.terminalId,
+          serial: body.serial,
+          amount: body.amount,
+        });
+        const response = saleResponse(result);
+        send(res, response.status, response.body);
+        return;
+      }
+
+      if (route.name === 'cashOut') {
+        requireStore(auth);
+        const body = await readJson(req);
+        sameTerminal(body, auth);
+        const result = ledger.requestCashOut({
+          storeId: auth.storeId,
+          terminalId: auth.terminalId,
+          routing: body.routing,
+          account: body.account,
+          serial: body.serial,
+          amount: body.amount,
+        });
+        send(res, 200, result);
+        return;
+      }
+
+      if (route.name === 'confirm') {
+        requireStore(auth);
+        const body = await readJson(req);
+        sameTerminal(body, auth);
+        if (body.serial !== route.serial) {
+          throw new LedgerError(400, 'invalid_serial', 'Serial does not match');
+        }
+        const result = ledger.confirmCashOut({
+          storeId: auth.storeId,
+          terminalId: auth.terminalId,
+          serial: route.serial,
+          amount: body.amount,
+        });
+        if (!result.ok) {
+          send(res, result.status, { confirmed: false, reason: result.reason, message: result.message });
+          return;
+        }
+        const serial = result.serial;
+        send(res, 200, {
+          confirmed: true,
+          serial: serial.serial,
+          amount: serial.amount,
+          paid: serial.paid,
+          unpaid: serial.unpaid,
+          paidAt: serial.paidAt,
+        });
+        return;
+      }
+
+      send(res, 404, { error: 'not_found' });
+    } catch (error) {
+      if (error instanceof LedgerError) {
+        send(res, error.status, { error: error.reason, message: error.message });
+        return;
+      }
+      console.error(error);
+      if (!res.headersSent) send(res, 500, { error: 'internal' });
+    }
+  });
+}
+
+export function startServer(options) {
+  const server = createServer(options);
+  const host = options.host || '127.0.0.1';
+  const port = options.port ?? 0;
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      const address = server.address();
+      resolve({
+        server,
+        url: `http://${host}:${address.port}`,
+        close() {
+          return new Promise((done, fail) => {
+            server.close((error) => error ? fail(error) : done());
+            server.closeAllConnections();
+          });
+        },
+      });
+    });
+  });
+}

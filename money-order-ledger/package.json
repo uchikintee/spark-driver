@@ -1,0 +1,14 @@
+{
+  "name": "money-order-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Camera Godz money-order serial ledger for partner store terminals",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
