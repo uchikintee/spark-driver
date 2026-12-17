@@ -531,25 +531,35 @@
     function showingExitPass(receipt) { if (!receipt || receiptPane === 'summary' || receiptPane === 'kiosk')
         return false; if (receipt.kind === 'independent')
         return true; return receipt.kind === 'trip-summary' && state.active?.stage === 'checkout' && (state.active.id === receipt.tripId || state.active.receiptId === receipt.orderId); }
+    function sparkSummaryItems(receipt) {
+        const lines = Array.isArray(receipt.lines) ? receipt.lines : [];
+        if (!lines.length)
+            return '<p class="spark-summary-empty">Item details were not recorded with this order.</p>';
+        return `<ul class="spark-summary-items">${lines.map(item => `<li class="spark-summary-item"><span class="thumb">${itemImage(item.image) ? `<img src="${esc(itemImage(item.image))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : icon('bag')}</span><span class="copy"><strong>${esc(item.name || 'Item')}</strong>${item.size ? `<small>${esc(item.size)}</small>` : ''}<small>Qty ${esc(item.qty)}</small></span><b>${savedReceiptAmount(lineAmount(item))}</b></li>`).join('')}</ul>`;
+    }
+    function sparkPickupMarkup(receipt) {
+        const saved = receipt.storeSnapshot, store = clubStore(saved) ? selectedPickupStore() : saved;
+        const complete = store && !clubStore(store) && store.address && store.city;
+        const name = complete ? (store.name || 'Walmart') : (clubText(receipt.store) ? 'Walmart' : (receipt.store || 'Walmart'));
+        const city = complete ? [store.city, store.state, store.postalCode].filter(Boolean).join(', ') : '';
+        return `<div class="spark-summary-pickup"><p>Pickup</p><strong>${esc(name)}</strong>${complete ? `<span>${esc(store.address)}</span><span>${esc(city)}</span>` : '<span>Store details unverified.</span>'}<span class="spark-summary-when">${esc(savedOrderDateTime(receipt))}</span></div>`;
+    }
     function shoppingSummaryPage(receipt) {
-        const customer = savedReceiptPerson(receipt, 'customer'), driver = exitDriverName(receipt), payment = receiptPaymentPresentation(receipt);
+        const customer = exitCustomerLabel(savedReceiptPerson(receipt, 'customer'));
+        const shown = receiptShownMoney(receipt);
         const continueTrip = receipt.kind !== 'independent' && state.active && (state.active.id === receipt.orderId || state.active.id === receipt.tripId);
         const backToPass = receipt.kind === 'independent' || (receipt.kind === 'trip-summary' && state.active?.stage === 'checkout' && (state.active.id === receipt.tripId || state.active.receiptId === receipt.orderId));
         const back = backToPass ? (receiptReturn === 'checkout' ? 'show-self-checkout' : 'show-exit-pass') : 'shopping-history';
-        $('#screen').innerHTML = `<section class="receipt-flow" data-receipt-view="summary" aria-label="Order summary">
+        const code = String(receipt.orderId || '').replace(/^DK-[A-Z]-/i, '');
+        $('#screen').innerHTML = `<section class="receipt-flow spark-summary" data-receipt-view="summary" aria-label="Order summary">
     <header class="receipt-flow-header"><button type="button" data-action="${back}" aria-label="${back === 'show-self-checkout' ? 'Back to self-checkout' : back === 'show-exit-pass' ? 'Back to exit pass' : 'View orders'}">${icon('chevron', 'back-icon')}</button><h1>Order summary</h1><span></span></header>
-    <article class="receipt-surface">
-      <div class="receipt-summary-head"><div><div class="eyebrow">${esc(payment.label)}</div>
-      <h2>${esc(customer || receipt.mode || 'Shopping order')}</h2>
-      <p>${receiptCountLabel(receipt)} · ${esc(receipt.orderId)}</p></div><strong>${savedReceiptAmount(receiptShownMoney(receipt)?.total ?? receipt.total)}</strong></div>
-      <p class="driver-kit-note">${driver ? 'Driver · ' + esc(driver) + '<br>' : ''}${esc(savedOrderDateTime(receipt))}</p>
-      ${receiptSummaryItems(receipt)}${capturedScansMarkup(receipt)}${receiptSavedTotals(receipt)}
-      ${receiptPaymentMarkup(receipt)}${overviewLocationMarkup(receipt)}
-      <details class="order-summary-tax"><summary>Tax details</summary>${receiptTaxRows(receipt)}</details>
-      <p class="driver-kit-note">Paid.</p>
-      ${continueTrip ? '<button class="receipt-main-button blue" data-action="continue-trip">Continue trip</button>' : '<button class="receipt-main-button blue" data-action="start-shopping">Open basket</button>'}
-    </article><button class="receipt-secondary-link" data-action="shopping-history">View orders</button>
-    ${exitQr(receipt)}
+    <article class="spark-summary-card">
+      <div class="spark-summary-top"><div><p class="spark-summary-kicker">Customer</p><h2 class="spark-summary-name">${esc(customer)}</h2><p class="spark-summary-meta">${receiptCountLabel(receipt)} · Prepaid · ${esc(code)}</p></div><strong class="spark-summary-total">${savedReceiptAmount(shown?.total ?? receipt.total)}</strong></div>
+      ${sparkSummaryItems(receipt)}
+      <div class="spark-summary-lines"><div><span>Subtotal</span><b>${savedReceiptAmount(shown?.subtotal ?? receipt.subtotal)}</b></div><div class="due"><span>Amount due at pickup</span><b>${money(0)}</b></div><div class="grand"><span>Prepaid total</span><b>${savedReceiptAmount(shown?.total ?? receipt.total)}</b></div></div>
+      ${sparkPickupMarkup(receipt)}
+    </article>
+    ${continueTrip ? '<button class="receipt-main-button blue" data-action="continue-trip">Continue trip</button>' : '<button class="receipt-main-button blue" data-action="start-shopping">Open basket</button>'}
   </section>`;
     }
     function parseMoney(value) { const t = String(value).trim(); if (!t)
