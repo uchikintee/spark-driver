@@ -26,7 +26,13 @@
     if (!Array.isArray(state.shoppingHistory))
         state.shoppingHistory = [];
     let tripFocus = { tripId: null, itemId: null, view: 'focus' };
-    let screen = new URLSearchParams(location.search).get('screen') || (window.DriverAccount && !window.DriverAccount.isSignedIn?.() ? 'welcome' : 'home'), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', receiptReturn = 'pass', toastTimer, returnFocus, taxEditorCleanup;
+    function openingScreen() {
+        const requested = new URLSearchParams(location.search).get('screen');
+        const signedIn = window.DriverAccount?.isSignedIn?.() === true;
+        const next = signedIn ? (requested || 'home') : 'welcome';
+        return ['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(next) ? next : 'home';
+    }
+    let screen = openingScreen(), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', receiptReturn = 'pass', toastTimer, returnFocus, taxEditorCleanup;
     if (!['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(screen))
         screen = 'home';
     const save = () => { try {
@@ -1728,8 +1734,7 @@
     window.visualViewport?.addEventListener?.('resize', syncKeyboardInset);
     window.visualViewport?.addEventListener?.('scroll', syncKeyboardInset);
     window.DriverAccount?.init?.();
-    window.addEventListener('popstate', () => { screen = new URLSearchParams(location.search).get('screen') || (window.DriverAccount && !window.DriverAccount.isSignedIn?.() ? 'welcome' : 'home'); if (!['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(screen))
-        screen = 'home'; render(); });
+    window.addEventListener('popstate', () => { screen = openingScreen(); render(); });
     render();
     if (window.OrderSync?.ready?.())
         shareOrders();

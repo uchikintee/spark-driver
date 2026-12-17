@@ -17,14 +17,16 @@ function editorDocument(){
 
 function boot(data=new Map()) {
   const ui = editorDocument(), events=[], listeners={}, fields={};
-  const localStorage = {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};
-  const window = {localStorage,dispatchEvent:e=>events.push(e),addEventListener:(name,fn)=>listeners[name]=fn};
+  const sessionData = new Map();
+  const localStorage = {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const sessionStorage = {getItem:k=>sessionData.get(k)??null,setItem:(k,v)=>sessionData.set(k,v),removeItem:k=>sessionData.delete(k)};
+  const window = {localStorage,sessionStorage,dispatchEvent:e=>events.push(e),addEventListener:(name,fn)=>listeners[name]=fn};
   const container = {innerHTML:'',isConnected:true,querySelectorAll:()=>[],
     querySelector(selector){return this.innerHTML.includes('class="'+selector.slice(1)+'"')?{}:null;}};
   vm.runInNewContext(source,{window,document:ui.document,
     FormData:class {get(field){return fields[field] || '';}},
     CustomEvent:class {constructor(type,{detail}){this.type=type;this.detail=detail;}}});
-  return {api:window.DriverAccount,window,events,ui,container,fields,listeners,data,
+  return {api:window.DriverAccount,window,events,ui,container,fields,listeners,data,sessionData,
     submit(){ui.form.listeners.submit({preventDefault(){}});}};
 }
 test('the welcome screen keeps the account signed out until the email and password match',async()=>{
@@ -44,7 +46,16 @@ test('the welcome screen keeps the account signed out until the email and passwo
   assert.equal(await app.api.signIn('Driver 1','12345678'), true);
   assert.equal(app.api.getProfile().name, 'Driver 1');
   assert.equal(app.api.isSignedIn(), true);
+  assert.equal(app.sessionData.get('driver-kit:session:v1'), '1');
+  assert.equal(app.data.has('driver-kit:session:v1'), false);
   assert.equal(app.events.at(-1).detail.action, 'signed-in');
+});
+test('a saved sign-in from a closed app or another device does not stay signed in',()=>{
+  const data=new Map([['driver-kit:session:v1','1'],['driver-kit:sync-token:v1','saved-token']]);
+  const app=boot(data);
+  assert.equal(app.api.isSignedIn(), false);
+  assert.equal(data.has('driver-kit:session:v1'), false);
+  assert.equal(data.has('driver-kit:sync-token:v1'), false);
 });
 test('saving the editor persists only its fields, updates the header, and survives a reload',async()=>{
   const data=new Map(), app=boot(data);

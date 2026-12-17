@@ -3,11 +3,11 @@
   'use strict';
   const tokenKey = 'driver-kit:sync-token:v1';
   function token() {
-    try { return global.localStorage.getItem(tokenKey) || ''; }
+    try { return global.sessionStorage.getItem(tokenKey) || ''; }
     catch { return ''; }
   }
   function remember(value) {
-    try { global.localStorage.setItem(tokenKey, value); }
+    try { global.sessionStorage.setItem(tokenKey, value); }
     catch { /* Sharing waits until this browser can store the sign-in. */ }
   }
   async function signIn(name, password) {

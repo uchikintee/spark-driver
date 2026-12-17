@@ -3,6 +3,7 @@
   'use strict';
   const storageKey = 'driver-kit:profile:v1';
   const sessionKey = 'driver-kit:session:v1';
+  const tokenKey = 'driver-kit:sync-token:v1';
   const defaultProfile = Object.freeze({name:'Driver', phone:'', zone:'', vehicle:'', avatar:null});
   const glyphs = {
     chevron:'<path d="m9 5 7 7-7 7"/>',
@@ -21,6 +22,12 @@
   const mark = '<img class="spark-logo" src="/icons/spark.svg" alt="">';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
   let profile = {...defaultProfile}, mounted = null, editor = null, status = 'idle', notice = '';
+  try {
+    if (global.sessionStorage.getItem(sessionKey) !== '1') {
+      global.localStorage.removeItem(sessionKey);
+      global.localStorage.removeItem(tokenKey);
+    }
+  } catch { /* A closed app or a new device has no session to restore. */ }
   function dispatch(name, detail) { global.dispatchEvent(new CustomEvent(name, {detail})); }
   function initials(name) { const words=String(name||'Driver').trim().split(/\s+/); return (words.length>1?words[0][0]+words.at(-1)[0]:words[0].slice(0,1)).toUpperCase(); }
   function avatarMarkup(value=profile, label='Driver profile photo') {
@@ -115,7 +122,7 @@
     paintWelcome(container);
   }
   function isSignedIn() {
-    try { return global.localStorage.getItem(sessionKey) === '1'; }
+    try { return global.sessionStorage.getItem(sessionKey) === '1'; }
     catch { return false; }
   }
   async function attemptSignIn(email, password) {
@@ -124,14 +131,14 @@
       const response = await global.fetch('/api/auth/login', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({email:String(email || ''), password:String(password || '')})});
       ok = response.ok;
       const body = await response.json().catch(() => ({}));
-      if (!ok) notice = body?.error?.message || 'That name or password does not match. Use Driver 1, Driver 2, or your email.';
+      if (!ok) notice = 'That name or password does not match.';
       else if (body?.name) {
         if (status === 'idle') readLocalProfile();
         profile = safeProfile({...profile, name: body.name});
         try { global.localStorage.setItem(storageKey, JSON.stringify(profile)); }
         catch { /* The session can still continue if the profile cannot be stored. */ }
         if (typeof body.token === 'string' && body.token) {
-          try { global.localStorage.setItem('driver-kit:sync-token:v1', body.token); }
+          try { global.sessionStorage.setItem(tokenKey, body.token); }
           catch { /* Order sharing asks for the password again if this token cannot be stored. */ }
         }
       }
@@ -143,7 +150,7 @@
       return false;
     }
     notice = '';
-    try { global.localStorage.setItem(sessionKey, '1'); }
+    try { global.sessionStorage.setItem(sessionKey, '1'); }
     catch { notice = 'This browser could not keep you signed in.'; }
     if (notice) {
       if (mounted?.kind === 'welcome' && mounted.container) paintWelcome(mounted.container);
@@ -156,9 +163,9 @@
     container.innerHTML = `<section class="driver-welcome">
       <div class="spark-signin-mark">${mark}</div>
       <h1>Sign up or log in to your Spark Driver account</h1>
-      <p>Sign in as Driver 1, Driver 2, or your email.</p>
+      <p>Enter your name or email and password.</p>
       <form>
-      <label>Name<input data-login-email type="text" autocomplete="username" placeholder="Driver 1 or email" autocapitalize="off" spellcheck="false"></label>
+      <label>Name<input data-login-email type="text" autocomplete="username" placeholder="Name or email" autocapitalize="off" spellcheck="false"></label>
       <label>Password<input data-login-password type="password" autocomplete="current-password" placeholder="Password"></label>
       <button class="driver-welcome-continue" type="submit">Continue</button>
       </form>
