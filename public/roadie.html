@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#00a86b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Roadie">
+<title>Roadie</title>
+<style>
+:root {
+  --green: #00a86b;
+  --green-d: #008f5b;
+  --ink: #1c1f1c;
+  --muted: #667066;
+  --line: #e4ebe6;
+  --bg: #f4f7f5;
+  --card: #fff;
+  --pay: #087a4e;
+  --shadow: 0 10px 30px rgba(20, 40, 30, .12);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #d7e2da; color: var(--ink); }
+button, input { font: inherit; }
+button { cursor: pointer; }
+.app {
+  max-width: 430px;
+  margin: 0 auto;
+  height: 100%;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.map {
+  flex: 1;
+  position: relative;
+  background:
+    radial-gradient(circle at 20% 30%, #d5ead8 0 18%, transparent 19%),
+    radial-gradient(circle at 78% 62%, #d7ebda 0 14%, transparent 15%),
+    linear-gradient(#e7f0e4, #e7f0e4);
+  overflow: hidden;
+}
+.map svg.roads { position: absolute; inset: 0; width: 100%; height: 100%; }
+.water {
+  position: absolute; left: -10%; bottom: -20%; width: 70%; height: 46%;
+  background: #b9d4ea; border-radius: 50%; transform: rotate(-18deg); opacity: .85;
+}
+.loc-chip, .filter-btn {
+  position: absolute; z-index: 3; top: calc(12px + var(--safe-t));
+  background: #fff; border-radius: 999px; box-shadow: var(--shadow);
+  border: 0; height: 40px; display: flex; align-items: center; gap: 8px;
+  padding: 0 14px; color: var(--ink); font-weight: 650;
+}
+.loc-chip { left: 14px; font-size: 14px; }
+.filter-btn { right: 14px; width: 40px; padding: 0; justify-content: center; }
+.pin {
+  position: absolute; transform: translate(-50%, -100%); z-index: 2; border: 0; background: none; padding: 0;
+}
+.pin i {
+  display: block; width: 28px; height: 28px; border-radius: 50% 50% 50% 0; background: var(--green);
+  transform: rotate(-45deg); box-shadow: 0 6px 12px rgba(0,0,0,.18); position: relative;
+}
+.pin i::after {
+  content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fff;
+  left: 9px; top: 9px;
+}
+.pin.on i { background: #073d2c; width: 34px; height: 34px; }
+.pin.on i::after { left: 12px; top: 12px; }
+.pin b {
+  position: absolute; left: 50%; top: -18px; transform: translateX(-50%);
+  background: #073d2c; color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; white-space: nowrap;
+}
+.banner {
+  position: absolute; left: 14px; right: 14px; top: calc(62px + var(--safe-t)); z-index: 3;
+  background: #073d2c; color: #fff; border: 0; border-radius: 14px; text-align: left;
+  padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  box-shadow: var(--shadow);
+}
+.banner small { display: block; opacity: .75; font-size: 12px; }
+.banner strong { font-size: 15px; }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4;
+  background: #fff; border-radius: 22px 22px 0 0;
+  box-shadow: 0 -12px 40px rgba(16, 32, 24, .16);
+  max-height: 74%; display: flex; flex-direction: column;
+}
+.grab { border: 0; background: none; padding: 10px 0 4px; }
+.grab span { display: block; width: 42px; height: 5px; border-radius: 99px; background: #d5ddd7; margin: 0 auto; }
+.sheet h1 { font-size: 20px; margin: 0 16px 8px; letter-spacing: -.02em; }
+.chips { display: flex; gap: 8px; overflow: auto; padding: 0 16px 10px; }
+.chips button {
+  border: 1px solid var(--line); background: #fff; color: var(--ink);
+  border-radius: 999px; height: 32px; padding: 0 12px; white-space: nowrap; font-size: 13px; font-weight: 650;
+}
+.chips button.on { background: #073d2c; color: #fff; border-color: #073d2c; }
+.list { overflow: auto; padding: 0 12px 12px; }
+.gig {
+  width: 100%; text-align: left; border: 0; background: #fff; border-radius: 16px;
+  padding: 12px; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: start;
+  box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 8px;
+}
+.gig .pay { color: var(--pay); font-size: 22px; font-weight: 800; letter-spacing: -.03em; }
+.gig .meta { color: var(--muted); font-size: 13px; }
+.gig .route { grid-column: 1 / -1; font-size: 14px; font-weight: 650; }
+.tag {
+  display: inline-block; background: #e7f7ef; color: var(--green-d); font-size: 11px; font-weight: 750;
+  border-radius: 6px; padding: 2px 6px; margin-right: 6px; letter-spacing: .02em;
+}
+.tag.xl { background: #fff1d6; color: #8a5a00; }
+.tag.block { background: #e7eefc; color: #1d4e89; }
+.tabs {
+  height: calc(62px + var(--safe-b)); padding-bottom: var(--safe-b);
+  display: grid; grid-template-columns: repeat(4, 1fr); background: #fff;
+  border-top: 1px solid var(--line); z-index: 5;
+}
+.tabs button { border: 0; background: none; color: #8b948e; font-size: 11px; font-weight: 650; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.tabs button.on { color: var(--green-d); }
+.tabs svg { width: 22px; height: 22px; }
+.page { flex: 1; overflow: auto; background: var(--bg); }
+.top {
+  position: sticky; top: 0; z-index: 2; background: #fff;
+  padding: calc(10px + var(--safe-t)) 8px 10px; display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.top h1 { font-size: 17px; margin: 0; flex: 1; text-align: center; padding-right: 36px; }
+.icon-btn { width: 36px; height: 36px; border: 0; background: none; border-radius: 50%; color: var(--ink); }
+.hero-pay { background: #fff; padding: 18px 18px 8px; }
+.hero-pay b { font-size: 40px; letter-spacing: -.04em; color: var(--pay); display: block; line-height: 1; }
+.hero-pay span { color: var(--muted); font-size: 14px; font-weight: 650; }
+.statrow { display: flex; gap: 8px; padding: 8px 16px 16px; background: #fff; }
+.stat { flex: 1; background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+.stat small { display: block; color: var(--muted); font-size: 12px; }
+.stat b { font-size: 16px; }
+.card { background: #fff; margin: 10px 12px; border-radius: 16px; padding: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.card h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .06em; color: var(--muted); font-weight: 750; }
+.stop { display: grid; grid-template-columns: 18px 1fr; gap: 10px; position: relative; }
+.stop + .stop { margin-top: 16px; }
+.stop + .stop::before {
+  content: ""; position: absolute; left: 8px; top: -16px; width: 2px; height: 16px; background: #c9d5cc;
+}
+.dot { width: 14px; height: 14px; border-radius: 50%; margin-top: 2px; display: block; }
+.dot.go { background: var(--green); box-shadow: 0 0 0 4px #d9f5e8; }
+.dot.end { background: #073d2c; }
+.stop small { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.stop strong { display: block; margin-top: 2px; }
+.stop p { margin: 2px 0 0; color: #3d4740; font-size: 14px; line-height: 1.35; }
+.req { display: flex; flex-wrap: wrap; gap: 6px; }
+.req span { background: var(--bg); border-radius: 8px; padding: 6px 8px; font-size: 13px; font-weight: 650; }
+.foot {
+  background: #fff; border-top: 1px solid var(--line); padding: 12px 16px calc(12px + var(--safe-b));
+}
+.btn, .btn-ghost {
+  width: 100%; height: 52px; border-radius: 12px; font-size: 17px; font-weight: 750; border: 0;
+}
+.btn { background: var(--green); color: #fff; }
+.btn:active { background: var(--green-d); }
+.btn:disabled { background: #c5d0c9; }
+.btn-ghost { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); margin-top: 8px; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.addr { font-size: 26px; letter-spacing: -.03em; margin: 8px 0 4px; line-height: 1.15; }
+.sub { color: var(--muted); margin: 0 0 12px; }
+.stepper { display: flex; gap: 6px; margin-bottom: 8px; }
+.stepper i { flex: 1; height: 4px; border-radius: 99px; background: #d7e0da; }
+.stepper i.on { background: var(--green); }
+.photo {
+  width: 100%; aspect-ratio: 4/3; border-radius: 16px; background: #e7eee9 center/cover no-repeat;
+  display: grid; place-items: center; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden;
+}
+.photo.has { color: transparent; }
+.file { display: none; }
+.row {
+  width: 100%; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line);
+  padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 650;
+}
+.row span { color: var(--muted); font-weight: 550; font-size: 14px; }
+.balance { padding: 22px 18px 8px; }
+.balance b { font-size: 42px; letter-spacing: -.04em; display: block; }
+.note { color: var(--muted); font-size: 14px; margin: 4px 18px 14px; }
+.hist { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.hist b { color: var(--pay); }
+.login {
+  flex: 1; background: #fff; padding: calc(48px + var(--safe-t)) 24px 24px; display: flex; flex-direction: column;
+}
+.word { font-size: 42px; font-weight: 800; letter-spacing: -.05em; color: var(--green); margin: 0 0 8px; }
+.login p { color: var(--muted); margin-top: 0; }
+.login input {
+  height: 52px; border-radius: 12px; border: 1.5px solid var(--line); padding: 0 14px; font-size: 17px; margin: 12px 0;
+}
+.toast {
+  position: absolute; left: 16px; right: 16px; bottom: calc(78px + var(--safe-b)); z-index: 8;
+  background: #073d2c; color: #fff; border-radius: 12px; padding: 12px 14px; font-weight: 650;
+  box-shadow: var(--shadow);
+}
+.modal {
+  position: absolute; inset: 0; background: rgba(12, 24, 18, .45); z-index: 7;
+  display: flex; align-items: flex-end;
+}
+.modal .panel { background: #fff; width: 100%; border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + var(--safe-b)); }
+.modal h3 { margin: 0 0 6px; font-size: 20px; }
+.modal p { margin: 0 0 14px; color: var(--muted); }
+.empty { padding: 28px 18px; color: var(--muted); text-align: center; }
+.check { display: flex; gap: 10px; align-items: center; font-weight: 650; margin: 12px 0; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+const KEY = 'roadie-driver:v1';
+
+function clock(plus) {
+  return new Date(Date.now() + plus * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function money(n) {
+  return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function seed() {
+  return [
+    gig('hd', 'Home Depot', 'Medium', '1 box · 18×14×12 in', '26 lb', 'Car', 4.2, 16, 18.5, 40, 90, 'Home Depot #214', '1801 McCain Blvd', 'North Little Rock, AR', 'Ask for the Roadie order at the Pro desk.', [{ name: 'Jordan P.', address: '412 Oak St', city: 'North Little Rock, AR', note: 'Leave it on the porch.' }], false, 32, 34),
+    gig('cvs', 'CVS', 'Small', '1 bag', '2 lb', 'Car', 2.1, 9, 11.25, 25, 55, 'CVS Pharmacy', '3200 John F Kennedy Blvd', 'North Little Rock, AR', 'Order is bagged at the front register.', [{ name: 'Sam R.', address: '88 Pike Ave', city: 'North Little Rock, AR', note: 'Hand it to the recipient.' }], false, 64, 26),
+    gig('bb', 'Best Buy', 'Huge', '1 TV · 55 in', '42 lb', 'SUV or larger', 11.4, 28, 46, 70, 140, 'Best Buy', '12801 Chenal Pkwy', 'Little Rock, AR', 'Two hands. Keep the box upright.', [{ name: 'Alicia M.', address: '19 Rivercrest Dr', city: 'Little Rock, AR', note: 'Call on arrival. Signature required.' }], true, 48, 56, 'xl'),
+    gig('apt', 'Airport', 'Large', '2 suitcases', '38 lb', 'Car', 8.6, 22, 31, 20, 80, 'Bill & Hillary Clinton National', '1 Airport Rd', 'Little Rock, AR', 'Meet at rideshare curb B.', [{ name: 'Chris D.', address: '900 Commerce St', city: 'Little Rock, AR', note: 'Lobby handoff.' }], false, 22, 48),
+    gig('xd', 'RoadieXD', 'XL', '14 packages', '220 lb', 'Cargo van', 18.2, 75, 84, 50, 240, 'RoadieXD Warehouse', '4500 Industry Park Dr', 'Little Rock, AR', 'Scan every label before you leave. Stop numbers are on the labels.', [
+      { name: 'Stop 1 · Priya N.', address: '610 Main St', city: 'Little Rock, AR', note: 'Front desk.' },
+      { name: 'Stop 2 · Lee H.', address: '1440 Rebsamen Park Rd', city: 'Little Rock, AR', note: 'Side door.' },
+      { name: 'Stop 3 · Office', address: '300 President Clinton Ave', city: 'Little Rock, AR', note: 'Loading dock.' }
+    ], false, 40, 68, 'block'),
+    gig('pet', 'PetSmart', 'Large', '1 bag · 40 lb', '40 lb', 'Car', 5.5, 18, 22.4, 35, 95, 'PetSmart', '4500 Warden Rd', 'North Little Rock, AR', 'Dog food. Keep it dry.', [{ name: 'Morgan S.', address: '77 Lakewood Dr', city: 'Sherwood, AR', note: 'Garage side.' }], false, 70, 40),
+    gig('wm', 'Walmart', 'Medium', '3 bags', '19 lb', 'Car', 3.4, 14, 15.75, 30, 70, 'Walmart Supercenter', '7000 W 65th St', 'Little Rock, AR', 'Pickup is at the online order desk.', [{ name: 'Taylor K.', address: '255 Baseline Rd', city: 'Little Rock, AR', note: 'Photo of the bags at the door.' }], false, 56, 72),
+    gig('hd2', 'Home Depot', 'Huge', 'Washer', '180 lb', 'Pickup truck', 13.1, 34, 63, 80, 180, 'Home Depot #214', '1801 McCain Blvd', 'North Little Rock, AR', 'Team lift with store staff. Bring blankets.', [{ name: 'Riley J.', address: '5 Ranch Rd', city: 'Maumelle, AR', note: 'Inside the garage. Signature required.' }], true, 30, 62, 'xl')
+  ];
+}
+
+function gig(id, title, size, items, weight, vehicle, miles, minutes, pay, pickupIn, deliverIn, pName, pAddress, pCity, note, drops, signature, x, y, kind) {
+  return {
+    id, title, size, items, weight, vehicle, miles, minutes, pay, note, drops, signature, x, y,
+    kind: kind || '',
+    pickupBy: clock(pickupIn),
+    deliverBy: clock(deliverIn),
+    pickup: { name: pName, address: pAddress, city: pCity },
+    status: 'open',
+    step: 'to-pickup',
+    dropIndex: 0
+  };
+}
+
+function fresh() {
+  return {
+    signedIn: true,
+    name: 'Alex Morgan',
+    phone: '(501) 555-0148',
+    vehicle: '2018 Honda Civic · Sedan',
+    rating: 4.97,
+    trips: 186,
+    balance: 64.25,
+    paid: 312.4,
+    tab: 'find',
+    screen: 'map',
+    gigId: null,
+    sheet: 'peek',
+    filter: 'all',
+    help: false,
+    cash: false,
+    toast: '',
+    gigs: seed(),
+    history: [
+      { id: 'h1', title: 'Walmart · 1 bag', pay: 14.2, when: 'Yesterday', state: 'Paid' },
+      { id: 'h2', title: 'Home Depot · 2 boxes', pay: 27.05, when: 'Yesterday', state: 'Paid' },
+      { id: 'h3', title: 'CVS · prescription bag', pay: 9.5, when: 'Mon', state: 'Weekly deposit' }
+    ]
+  };
+}
+
+let state = load();
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!saved || !Array.isArray(saved.gigs)) return fresh();
+    return Object.assign(fresh(), saved, { toast: '', help: false, cash: false });
+  } catch {
+    return fresh();
+  }
+}
+function save() {
+  const copy = Object.assign({}, state, { toast: '', help: false, cash: false });
+  localStorage.setItem(KEY, JSON.stringify(copy));
+}
+function current() {
+  return state.gigs.find((g) => g.id === state.gigId) || null;
+}
+function activeGig() {
+  return state.gigs.find((g) => g.status === 'active') || null;
+}
+
+function visibleGigs() {
+  return state.gigs.filter((g) => {
+    if (g.status !== 'open' && g.status !== 'offered') return false;
+    if (state.filter === 'all') return true;
+    if (state.filter === 'asap') return g.minutes <= 20;
+    if (state.filter === 'xl') return g.size === 'Huge' || g.size === 'XL';
+    if (state.filter === 'small') return g.size === 'Small' || g.size === 'Medium';
+    return true;
+  });
+}
+
+const I = {
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.2" fill="currentColor" stroke="none"/></svg>',
+  wheel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v6M12 14v6M4 12h6M14 12h6"/></svg>',
+  pay: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.2"/><path d="M5 19c1.4-3 3.8-4.5 7-4.5S17.6 16 19 19"/></svg>',
+  back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5 8 12l7 7"/></svg>',
+  filter: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M7 12h10M10 18h4"/></svg>'
+};
+
+function tabs() {
+  const items = [
+    ['find', 'Find', I.pin],
+    ['gigs', 'My Gigs', I.wheel],
+    ['pay', 'Earnings', I.pay],
+    ['account', 'Account', I.user]
+  ];
+  return `<nav class="tabs">${items.map(([id, label, icon]) => `<button type="button" data-tab="${id}" class="${state.tab === id ? 'on' : ''}">${icon}${label}</button>`).join('')}</nav>`;
+}
+
+function header(title, back) {
+  return `<header class="top">${back ? `<button class="icon-btn" type="button" data-action="back" aria-label="Back">${I.back}</button>` : '<span class="icon-btn"></span>'}<h1>${esc(title)}</h1></header>`;
+}
+
+function mapScreen() {
+  const gigs = visibleGigs();
+  const active = activeGig();
+  const openSheet = state.sheet === 'open';
+  const pins = gigs.map((g) => `<button class="pin ${state.gigId === g.id ? 'on' : ''}" style="left:${g.x}%;top:${g.y}%" data-action="open" data-id="${g.id}" aria-label="${esc(g.title)} ${money(g.pay)}"><b>${money(g.pay)}</b><i></i></button>`).join('');
+  const cards = (openSheet ? gigs : gigs.slice(0, 1)).map(card).join('') || '<div class="empty">No gigs in this filter. Try All.</div>';
+  return `<div class="stage"><div class="map">
+    <div class="water"></div>
+    <svg class="roads" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M-5 22 H110 M-5 48 H110 M-5 74 H110 M18 -5 V110 M46 -5 V110 M72 -5 V110" stroke="#fff" stroke-width="3.2" fill="none"/>
+      <path d="M-5 22 H110 M-5 48 H110 M18 -5 V110 M72 -5 V110" stroke="#f7f4ea" stroke-width="1.4" fill="none"/>
+      <path d="M-8 8 C 30 40, 60 10, 110 46" stroke="#f2d27a" stroke-width="2.2" fill="none"/>
+    </svg>
+    ${pins}
+    <button class="loc-chip" type="button" data-action="sheet">Little Rock, AR</button>
+    <button class="filter-btn" type="button" data-action="sheet" aria-label="Filters">${I.filter}</button>
+    ${active ? `<button class="banner" type="button" data-action="resume"><span><small>Gig in progress</small><strong>${esc(active.title)} · ${money(active.pay)}</strong></span><span>Resume</span></button>` : ''}
+    <section class="sheet">
+      <button class="grab" type="button" data-action="toggle-sheet" aria-label="Gig list"><span></span></button>
+      <h1>${openSheet ? 'Gigs near you' : 'Closest gig'}</h1>
+      <div class="chips">
+        ${['all', 'All', 'small', 'Small', 'xl', 'XL', 'asap', 'ASAP'].reduce((html, item, i, arr) => i % 2 ? html : html + `<button type="button" data-filter="${arr[i]}" class="${state.filter === arr[i] ? 'on' : ''}">${arr[i + 1]}</button>`, '')}
+      </div>
+      <div class="list">${cards}</div>
+    </section>
+  </div></div>${tabs()}`;
+}
+
+function card(g) {
+  const dest = g.drops[g.drops.length - 1];
+  const tag = g.kind === 'block' ? '<span class="tag block">BLOCK</span>' : g.kind === 'xl' ? '<span class="tag xl">XL</span>' : `<span class="tag">${esc(g.size.toUpperCase())}</span>`;
+  const label = g.status === 'offered' ? 'Offer pending' : `Pickup by ${g.pickupBy}`;
+  return `<button class="gig" type="button" data-action="open" data-id="${g.id}">
+    <div><div class="route">${tag}${esc(g.title)}</div><div class="meta">${esc(g.items)} · ${g.miles.toFixed(1)} mi · ${g.minutes} min</div><div class="meta">${esc(g.pickup.name)} → ${esc(dest.name)}</div><div class="meta">${esc(label)}</div></div>
+    <div class="pay">${money(g.pay)}</div>
+  </button>`;
+}
+
+function detailScreen(g) {
+  const drops = g.drops.map((d, i) => `<div class="stop"><i class="dot end"></i><div><small>${g.drops.length > 1 ? 'STOP ' + (i + 1) : 'DELIVERY'} · BY ${esc(g.deliverBy)}</small><strong>${esc(d.name)}</strong><p>${esc(d.address)}<br>${esc(d.city)}</p></div></div>`).join('');
+  return `<div class="stage"><div class="page">${header('Gig details', true)}
+    <div class="hero-pay"><b>${money(g.pay)}</b><span>Guaranteed · shown before you offer</span></div>
+    <div class="statrow"><div class="stat"><small>Distance</small><b>${g.miles.toFixed(1)} mi</b></div><div class="stat"><small>Time</small><b>${g.minutes} min</b></div><div class="stat"><small>Size</small><b>${esc(g.size)}</b></div></div>
+    <section class="card"><h2>ROUTE</h2>
+      <div class="stop"><i class="dot go"></i><div><small>PICKUP · BY ${esc(g.pickupBy)}</small><strong>${esc(g.pickup.name)}</strong><p>${esc(g.pickup.address)}<br>${esc(g.pickup.city)}</p></div></div>
+      ${drops}
+    </section>
+    <section class="card"><h2>ITEM</h2><strong>${esc(g.items)}</strong><p class="sub">${esc(g.weight)} · ${esc(g.note)}</p><div class="req"><span>${esc(g.vehicle)}</span><span>Photo required</span>${g.signature ? '<span>Signature</span>' : ''}${g.drops.length > 1 ? `<span>${g.drops.length} stops</span>` : ''}</div></section>
+  </div>
+  <div class="foot">${g.status === 'open' ? '<button class="btn" type="button" data-action="offer">Submit offer</button>' : g.status === 'done' ? '<button class="btn" type="button" disabled>Completed</button>' : '<button class="btn" type="button" data-action="open" data-id="' + g.id + '">View offer</button>'}</div></div>`;
+}
+
+function offerScreen(g) {
+  const matched = g.status === 'active';
+  return `<div class="stage"><div class="page">${header(matched ? 'You\'re matched' : 'Offer sent', true)}
+    <div class="hero-pay"><b>${money(g.pay)}</b><span>${matched ? 'This Gig is yours. Start when you are ready.' : 'Matching you now. Roadie usually replies within 15 minutes.'}</span></div>
+    <section class="card"><h2>${esc(g.title.toUpperCase())}</h2><strong>${esc(g.pickup.name)}</strong><p class="sub">${esc(g.pickup.address)} · pickup by ${esc(g.pickupBy)}</p><p class="sub">${g.drops.length} delivery stop${g.drops.length > 1 ? 's' : ''} · ${g.miles.toFixed(1)} mi</p></section>
+  </div>
+  <div class="foot">${matched ? '<button class="btn" type="button" data-action="start">Start Gig</button>' : '<button class="btn" type="button" disabled>Finding your match…</button>'}
+  ${matched ? '' : '<button class="btn-ghost" type="button" data-action="cancel-offer">Cancel offer</button>'}</div></div>`;
+}
+
+function activeScreen(g) {
+  const drop = g.drops[g.dropIndex];
+  const atPickup = g.step === 'to-pickup' || g.step === 'at-pickup';
+  const heading = g.step === 'to-pickup' ? 'Head to pickup' : g.step === 'at-pickup' ? 'At pickup' : g.step === 'to-drop' ? 'Head to delivery' : 'At delivery';
+  const place = atPickup ? g.pickup : { name: drop.name, address: drop.address, city: drop.city };
+  const stops = 2 + Math.max(0, g.drops.length - 1);
+  const done = g.step === 'to-pickup' ? 1 : g.step === 'at-pickup' ? 1 : 1 + g.dropIndex + (g.step === 'at-drop' ? 1 : 0);
+  const bars = Array.from({ length: stops }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('');
+  const photo = state.proof[g.id + ':' + (atPickup ? 'pickup' : 'drop' + g.dropIndex)] || '';
+  const note = atPickup ? g.note : drop.note;
+  const maps = 'https://maps.apple.com/?q=' + encodeURIComponent(place.address + ' ' + place.city);
+  let action = '';
+  if (g.step === 'to-pickup' || g.step === 'to-drop') {
+    action = `<a class="btn" style="display:grid;place-items:center;text-decoration:none" href="${maps}">Navigate</a><button class="btn-ghost" type="button" data-action="arrive">I've arrived</button>`;
+  } else {
+    action = `<button class="btn" type="button" data-action="confirm" ${photo ? '' : 'disabled'}>${g.step === 'at-pickup' ? 'Confirm pickup' : (g.dropIndex < g.drops.length - 1 ? 'Complete this stop' : 'Complete Gig')}</button>`;
+  }
+  const photoBlock = (g.step === 'at-pickup' || g.step === 'at-drop') ? `
+    <div class="photo ${photo ? 'has' : ''}" style="${photo ? `background-image:url(${photo})` : ''}">${photo ? '' : 'Photo of the items at this stop'}</div>
+    <input class="file" id="shot" type="file" accept="image/*" capture="environment">
+    <button class="btn-ghost" type="button" data-action="pick">Take photo</button>
+    <button class="btn-ghost" type="button" data-action="sample">Use a sample photo</button>
+    ${g.step === 'at-drop' && g.signature ? '<label class="check"><input type="checkbox" data-action="signed" ' + (g.signed ? 'checked' : '') + '> Recipient signed</label>' : ''}
+    <p class="sub">${esc(note)}</p>` : `<section class="card"><h2>NOTES</h2><p class="sub" style="margin:0">${esc(note)}</p></section>`;
+  return `<div class="stage"><div class="page">${header(heading, true)}
+    <div style="padding:16px">
+      <div class="stepper">${bars}</div>
+      <div class="sub">${atPickup ? 'Pickup' : 'Delivery ' + (g.dropIndex + 1) + ' of ' + g.drops.length} · ${money(g.pay)}</div>
+      <div class="addr">${esc(place.name)}</div>
+      <p class="sub">${esc(place.address)}<br>${esc(place.city)}</p>
+      ${photoBlock}
+    </div>
+  </div>
+  <div class="foot stack">${action}<button class="btn-ghost" type="button" data-action="help">Help</button></div></div>
+  ${state.help ? `<div class="modal"><div class="panel"><h3>Need help on this Gig?</h3><p>Cancel, return, or reach support. Cancel puts the Gig back on the map.</p>
+    <button class="btn" type="button" data-action="close-help">Keep going</button>
+    <button class="btn-ghost" type="button" data-action="return">Create a return</button>
+    <button class="btn-ghost" type="button" data-action="support">Contact support</button>
+    <button class="btn-ghost" type="button" data-action="cancel-gig">Cancel Gig</button>
+  </div></div>` : ''}`;
+}
+
+function gigsScreen() {
+  const groups = [
+    ['Active', state.gigs.filter((g) => g.status === 'active')],
+    ['Offers', state.gigs.filter((g) => g.status === 'offered')],
+    ['Completed', state.gigs.filter((g) => g.status === 'done')]
+  ];
+  const body = groups.map(([label, rows]) => `<section class="card"><h2>${label.toUpperCase()}</h2>${rows.length ? rows.map((g) => `<button class="row" type="button" data-action="jump" data-id="${g.id}"><span style="color:var(--ink)">${esc(g.title)}<br><small style="color:var(--muted)">${esc(g.size)} · ${g.drops.length} stop${g.drops.length > 1 ? 's' : ''}</small></span><b style="color:var(--pay)">${money(g.pay)}</b></button>`).join('') : '<div class="empty">Nothing here yet.</div>'}</section>`).join('');
+  return `<div class="stage"><div class="page">${header('My Gigs', false)}${body}</div></div>${tabs()}`;
+}
+
+function payScreen() {
+  const rows = state.history.map((h) => `<div class="hist"><div><strong>${esc(h.title)}</strong><div class="meta">${esc(h.when)} · ${esc(h.state)}</div></div><b>${money(h.pay)}</b></div>`).join('');
+  return `<div class="stage"><div class="page">${header('Earnings', false)}
+    <div class="balance"><small style="color:var(--muted);font-weight:700">AVAILABLE</small><b>${money(state.balance)}</b></div>
+    <p class="note">Weekly deposit hits Wednesday morning. Instant Pay sends it now for a $0.50 fee once your balance is at least $5.</p>
+    <div style="padding:0 16px 12px"><button class="btn" type="button" data-action="instant" ${state.balance >= 5 ? '' : 'disabled'}>Cash out instantly</button></div>
+    <section class="card"><h2>THIS WEEK</h2>${rows || '<div class="empty">Completed Gigs show up here.</div>'}</section>
+  </div></div>${tabs()}
+  ${state.cash ? `<div class="modal"><div class="panel"><h3>Instant Pay</h3><p>Send ${money(Math.max(0, state.balance - 0.5))} to the bank on file. Fee ${money(0.5)}.</p>
+    <button class="btn" type="button" data-action="confirm-cash">Cash out</button>
+    <button class="btn-ghost" type="button" data-action="close-cash">Not now</button></div></div>` : ''}`;
+}
+
+function accountScreen() {
+  const rows = [
+    ['Name', state.name],
+    ['Phone', state.phone],
+    ['Rating', state.rating.toFixed(2) + ' · ' + state.trips + ' Gigs'],
+    ['Vehicle', state.vehicle],
+    ['License', 'Verified'],
+    ['Instant Pay', state.trips >= 5 ? 'Eligible' : '5 Gigs to qualify'],
+    ['Bank', '•••• 4821'],
+    ['Support', 'Help Center']
+  ];
+  return `<div class="stage"><div class="page" style="background:#fff">${header('Account', false)}
+    <div style="padding:18px 16px 8px"><div class="word" style="font-size:28px;margin:0">roadie</div><p class="sub">Driver · ${esc(state.name)}</p></div>
+    ${rows.map(([k, v]) => `<div class="row"><span style="color:var(--ink)">${k}</span><span>${esc(v)}</span></div>`).join('')}
+    <div style="padding:16px"><button class="btn-ghost" type="button" data-action="signout">Sign out</button></div>
+  </div></div>${tabs()}`;
+}
+
+function loginScreen() {
+  return `<div class="login"><div class="word">roadie</div><h1 style="margin:0 0 8px">Sign in</h1><p>Use your driver phone. This demo keeps the Gig on this device.</p>
+    <input id="phone" inputmode="tel" value="${esc(state.phone)}" aria-label="Phone">
+    <button class="btn" type="button" data-action="signin">Continue</button></div>`;
+}
+
+function render() {
+  const g = current();
+  let html = '';
+  if (!state.signedIn || state.screen === 'login') html = loginScreen();
+  else if (state.screen === 'detail' && g) html = detailScreen(g);
+  else if (state.screen === 'offer' && g) html = offerScreen(g);
+  else if (state.screen === 'active' && g) html = activeScreen(g);
+  else if (state.tab === 'gigs') html = gigsScreen();
+  else if (state.tab === 'pay') html = payScreen();
+  else if (state.tab === 'account') html = accountScreen();
+  else html = mapScreen();
+  if (state.toast) html += `<div class="toast" role="status">${esc(state.toast)}</div>`;
+  document.getElementById('app').innerHTML = html;
+}
+
+function toast(message) {
+  state.toast = message;
+  render();
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { state.toast = ''; render(); }, 2400);
+}
+
+function setStep(g, step) {
+  g.step = step;
+  save();
+  render();
+}
+
+document.getElementById('app').addEventListener('click', (event) => {
+  const el = event.target.closest('[data-action], [data-tab], [data-filter]');
+  if (!el) return;
+  if (el.dataset.tab) {
+    state.tab = el.dataset.tab;
+    state.screen = 'map';
+    state.gigId = null;
+    save();
+    render();
+    return;
+  }
+  if (el.dataset.filter) {
+    state.filter = el.dataset.filter;
+    save();
+    render();
+    return;
+  }
+  const action = el.dataset.action;
+  const g = el.dataset.id ? state.gigs.find((item) => item.id === el.dataset.id) : current();
+  if (action === 'sheet' || action === 'toggle-sheet') {
+    state.sheet = state.sheet === 'open' ? 'peek' : 'open';
+    save();
+    render();
+  } else if (action === 'open' && g) {
+    state.gigId = g.id;
+    state.screen = g.status === 'active' ? 'active' : g.status === 'offered' ? 'offer' : 'detail';
+    save();
+    render();
+  } else if (action === 'back') {
+    state.screen = 'map';
+    state.tab = 'find';
+    save();
+    render();
+  } else if (action === 'offer' && g && g.status === 'open') {
+    g.status = 'offered';
+    state.screen = 'offer';
+    save();
+    render();
+    const id = g.id;
+    setTimeout(() => {
+      const live = state.gigs.find((item) => item.id === id);
+      if (!live || live.status !== 'offered') return;
+      live.status = 'active';
+      live.step = 'to-pickup';
+      state.toast = 'You’re matched';
+      save();
+      render();
+      setTimeout(() => { state.toast = ''; render(); }, 1800);
+    }, 1200);
+  } else if (action === 'cancel-offer' && g) {
+    g.status = 'open';
+    state.screen = 'detail';
+    save();
+    render();
+  } else if (action === 'start' && g) {
+    g.status = 'active';
+    g.step = 'to-pickup';
+    state.screen = 'active';
+    save();
+    render();
+  } else if (action === 'resume') {
+    const live = activeGig();
+    if (!live) return;
+    state.gigId = live.id;
+    state.screen = 'active';
+    save();
+    render();
+  } else if (action === 'arrive' && g) {
+    g.step = g.step === 'to-pickup' ? 'at-pickup' : 'at-drop';
+    save();
+    render();
+  } else if (action === 'pick') {
+    document.getElementById('shot')?.click();
+  } else if (action === 'sample' && g) {
+    const atPickup = g.step === 'at-pickup';
+    const key = g.id + ':' + (atPickup ? 'pickup' : 'drop' + g.dropIndex);
+    state.proof[key] = samplePhoto(atPickup ? 'Pickup' : 'Delivery');
+    save();
+    render();
+  } else if (action === 'confirm' && g) {
+    if (g.step === 'at-drop' && g.signature && !g.signed) {
+      toast('Get the signature first');
+      return;
+    }
+    if (g.step === 'at-pickup') setStep(g, 'to-drop');
+    else if (g.dropIndex < g.drops.length - 1) {
+      g.dropIndex += 1;
+      setStep(g, 'to-drop');
+    } else finish(g);
+  } else if (action === 'help') {
+    state.help = true;
+    render();
+  } else if (action === 'close-help') {
+    state.help = false;
+    render();
+  } else if (action === 'support') {
+    state.help = false;
+    toast('Support has your Gig number');
+  } else if (action === 'return' && g) {
+    state.help = false;
+    toast('Return started. Take it back to pickup.');
+    g.step = 'to-pickup';
+    g.returnTo = true;
+    save();
+    render();
+  } else if (action === 'cancel-gig' && g) {
+    g.status = 'open';
+    g.step = 'to-pickup';
+    g.dropIndex = 0;
+    state.help = false;
+    state.screen = 'map';
+    state.tab = 'find';
+    toast('Gig canceled');
+    save();
+  } else if (action === 'jump' && g) {
+    state.gigId = g.id;
+    state.screen = g.status === 'done' ? 'detail' : g.status === 'offered' ? 'offer' : 'active';
+    if (g.status === 'done') state.screen = 'detail';
+    save();
+    render();
+  } else if (action === 'instant') {
+    state.cash = true;
+    render();
+  } else if (action === 'close-cash') {
+    state.cash = false;
+    render();
+  } else if (action === 'confirm-cash') {
+    const fee = 0.5;
+    const sent = Math.round((state.balance - fee) * 100) / 100;
+    state.paid = Math.round((state.paid + sent) * 100) / 100;
+    state.history.unshift({ id: 'cash' + Date.now(), title: 'Instant Pay', pay: sent, when: 'Today', state: 'Sent to bank' });
+    state.balance = 0;
+    state.cash = false;
+    toast('On the way to your bank');
+    save();
+  } else if (action === 'signout') {
+    state.signedIn = false;
+    state.screen = 'login';
+    save();
+    render();
+  } else if (action === 'signin') {
+    const phone = document.getElementById('phone')?.value.trim();
+    if (phone) state.phone = phone;
+    state.signedIn = true;
+    state.screen = 'map';
+    state.tab = 'find';
+    save();
+    render();
+  }
+});
+
+document.getElementById('app').addEventListener('change', (event) => {
+  if (event.target.id !== 'shot' || !event.target.files?.[0]) return;
+  const g = current();
+  if (!g) return;
+  const file = event.target.files[0];
+  const reader = new FileReader();
+  reader.onload = () => shrink(reader.result, (url) => {
+    const atPickup = g.step === 'at-pickup';
+    state.proof[g.id + ':' + (atPickup ? 'pickup' : 'drop' + g.dropIndex)] = url;
+    save();
+    render();
+  });
+  reader.readAsDataURL(file);
+});
+
+document.getElementById('app').addEventListener('change', (event) => {
+  if (!event.target.matches('[data-action="signed"]')) return;
+  const g = current();
+  if (!g) return;
+  g.signed = event.target.checked;
+  save();
+});
+
+function finish(g) {
+  g.status = 'done';
+  state.balance = Math.round((state.balance + g.pay) * 100) / 100;
+  state.trips += 1;
+  state.history.unshift({ id: g.id, title: g.title + ' · ' + g.items, pay: g.pay, when: 'Today', state: 'In balance' });
+  state.screen = 'map';
+  state.tab = 'pay';
+  state.toast = money(g.pay) + ' added to your balance';
+  save();
+  render();
+  setTimeout(() => { state.toast = ''; render(); }, 2200);
+}
+
+function samplePhoto(label) {
+  const c = document.createElement('canvas');
+  c.width = 640; c.height = 480;
+  const x = c.getContext('2d');
+  x.fillStyle = '#dfe8e2'; x.fillRect(0, 0, 640, 480);
+  x.fillStyle = '#8d6a45'; x.fillRect(210, 150, 220, 180);
+  x.fillStyle = '#00a86b'; x.fillRect(210, 150, 220, 28);
+  x.fillStyle = '#fff'; x.font = '700 22px sans-serif'; x.fillText(label, 248, 172);
+  x.fillStyle = '#1c1f1c'; x.font = '600 16px sans-serif'; x.fillText('Proof photo', 268, 250);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+
+function shrink(dataUrl, done) {
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 800 / img.width);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    done(c.toDataURL('image/jpeg', 0.7));
+  };
+  img.src = dataUrl;
+}
+
+if (!state.proof) state.proof = {};
+render();
+</script>
+</body>
+</html>
