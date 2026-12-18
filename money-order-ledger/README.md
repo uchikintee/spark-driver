@@ -68,7 +68,7 @@ node --test
 
 ## Sale page
 
-Open `http://127.0.0.1:4181/`. Sign in with the store id, the password, and a terminal id. The sale form starts with empty fields labeled payee name, amount, store, and serial. Amount is the number of cents.
+The clerk screen is titled Free Mason Mail Service. It is this service's own sale form. Open `http://127.0.0.1:4181/`. Sign in with the store id, the password, and a terminal id. The sale form starts with empty fields labeled payee name, amount, store, and serial. Amount is the number of cents.
 
 The clerk enters the payee and the amount. Sell fills in the store and asks this service for a serial. The serial field is read-only. The clerk does not invent one. The sale is stored only when that serial is ours and unsold. The payee name is stored with the sale. The page then shows the test barcode for that sale.
 

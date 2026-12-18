@@ -199,6 +199,7 @@ test('the sale page fills our serial, stores the payee, and shows the barcode', 
     serialReadOnly: true,
     routingField: null,
   });
+  assert.equal(await tab.evaluate(`document.querySelector('h1').textContent`), 'Free Mason Mail Service');
 
   await tab.evaluate(`(async () => {
     document.querySelector('#store-id').value = ${JSON.stringify(created.storeId)};
