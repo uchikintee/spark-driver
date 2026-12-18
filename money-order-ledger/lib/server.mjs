@@ -8,6 +8,7 @@ import { evaluateTestBarcode } from './sale-barcode.mjs';
 import { assertNoAccountFields } from './labels.mjs';
 
 const PAGE_PATH = fileURLToPath(new URL('../public/index.html', import.meta.url));
+const CASH_PAGE_PATH = fileURLToPath(new URL('../public/cash-out.html', import.meta.url));
 
 const SALE_MESSAGE = Object.freeze({
   not_ours: 'Not our serial',
@@ -50,8 +51,8 @@ function escapeAttr(value) {
   })[character]);
 }
 
-function sendPage(res, sampleLogin, pageHtml) {
-  let html = typeof pageHtml === 'string' ? pageHtml : readFileSync(PAGE_PATH, 'utf8');
+function sendPage(res, sampleLogin, pageHtml, fallbackPath = PAGE_PATH) {
+  let html = typeof pageHtml === 'string' ? pageHtml : readFileSync(fallbackPath, 'utf8');
   if (sampleLogin) {
     html = html.replace('id="store-id"', `id="store-id" value="${escapeAttr(sampleLogin.storeId)}"`);
     html = html.replace('id="password"', `id="password" value="${escapeAttr(sampleLogin.password)}"`);
@@ -91,6 +92,7 @@ async function readJson(req) {
 
 function match(method, path) {
   if (method === 'GET' && (path === '/' || path === '/sale')) return { name: 'page' };
+  if (method === 'GET' && path === '/cash-out') return { name: 'cashOutPage' };
   if (method === 'GET' && path === '/v1/health') return { name: 'health' };
   if (method === 'POST' && path === '/v1/stores') return { name: 'createStore' };
   if (method === 'POST' && path === '/v1/serials') return { name: 'createSerial' };
@@ -156,7 +158,7 @@ function saleResponse(result) {
   };
 }
 
-export function createServer({ ledger, companyToken, sampleLogin = null, pageHtml = null }) {
+export function createServer({ ledger, companyToken, sampleLogin = null, pageHtml = null, cashOutHtml = null }) {
   if (typeof companyToken !== 'string' || companyToken.length < 16 || /\s/.test(companyToken)) {
     throw new LedgerError(500, 'config', 'COMPANY_TOKEN must be at least 16 characters with no whitespace');
   }
@@ -171,6 +173,11 @@ export function createServer({ ledger, companyToken, sampleLogin = null, pageHtm
       }
       if (route.name === 'page') {
         sendPage(res, sampleLogin, pageHtml);
+        return;
+      }
+
+      if (route.name === 'cashOutPage') {
+        sendPage(res, sampleLogin, cashOutHtml, CASH_PAGE_PATH);
         return;
       }
 
@@ -286,11 +293,12 @@ export function createServer({ ledger, companyToken, sampleLogin = null, pageHtm
         requireStore(auth);
         const body = await readJson(req);
         sameTerminal(body, auth);
+        const issuer = ledger.issuer();
         const result = await ledger.requestCashOut({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
-          routing: body.routing,
-          account: body.account,
+          routing: typeof body.routing === 'string' && body.routing.length > 0 ? body.routing : issuer.routing,
+          account: typeof body.account === 'string' && body.account.length > 0 ? body.account : issuer.account,
           serial: body.serial,
           amount: body.amount,
         });

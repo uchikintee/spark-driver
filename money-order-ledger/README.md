@@ -74,6 +74,10 @@ The clerk enters the payee and the amount. Sell fills in the store and asks this
 
 The barcode payload is the serial, the amount in cents, the store id, and this computer's `LEDGER_ROUTING` and `LEDGER_ACCOUNT`. The serial stays unpaid. The page does not print a money order.
 
+## Cash-out page
+
+Open `http://127.0.0.1:4181/cash-out`. Sign in with the store id, the password, and a terminal id. Enter the serial and the amount in cents. Check uses this computer's routing and account. The page does not ask for a client account. Pay means the serial can be confirmed. Confirm marks it paid in this ledger. It does not move money at the bank.
+
 ## API
 
 Company requests send `Authorization: Bearer $COMPANY_TOKEN`. Store requests send the token from login. The store, terminal, serial, and amount in a sale or cash-out must match the signed-in terminal.

@@ -12,6 +12,7 @@ const file = process.env.LEDGER_FILE || fileURLToPath(new URL('./data/ledger.jso
 const host = process.env.HOST || '0.0.0.0';
 const port = Number(process.env.PORT || 4181);
 const pageHtml = globalThis.__PAGE_HTML__ ?? readFileSync(fileURLToPath(new URL('./public/index.html', import.meta.url)), 'utf8');
+const cashOutHtml = globalThis.__CASH_HTML__ ?? readFileSync(fileURLToPath(new URL('./public/cash-out.html', import.meta.url)), 'utf8');
 
 if (companyToken.length < 16 || /\s/.test(companyToken)) {
   console.error('Set COMPANY_TOKEN to a secret of at least 16 characters with no whitespace.');
@@ -37,7 +38,7 @@ try {
     for (let i = 0; i < 5; i += 1) await ledger.company.createSerial();
     sampleLogin = { storeId: store.storeId, password: store.password, terminalId: 'term-1' };
   }
-  httpServer = createServer({ ledger, companyToken, sampleLogin, pageHtml });
+  httpServer = createServer({ ledger, companyToken, sampleLogin, pageHtml, cashOutHtml });
 } catch (error) {
   console.error(error);
   if (direct) process.exit(1);
@@ -46,10 +47,10 @@ try {
 export default function handler(req, res) {
   if (!httpServer) {
     const path = (req.url || '/').split('?')[0];
-    if ((req.method || 'GET') === 'GET' && (path === '/' || path === '/sale')) {
+    if ((req.method || 'GET') === 'GET' && (path === '/' || path === '/sale' || path === '/cash-out')) {
       res.statusCode = 200;
       res.setHeader('content-type', 'text/html; charset=utf-8');
-      res.end(pageHtml);
+      res.end(path === '/cash-out' ? cashOutHtml : pageHtml);
       return;
     }
     res.statusCode = 503;

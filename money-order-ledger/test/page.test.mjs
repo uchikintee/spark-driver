@@ -289,3 +289,108 @@ test('the sale page fills our serial, stores the payee, and shows the barcode', 
   });
   writeFileSync(SHOT, Buffer.from(shot.data, 'base64'));
 });
+
+test('the cash-out page pays with our account and confirms the serial paid', async (t) => {
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
+  const running = await startServer({ ledger, companyToken: COMPANY });
+  t.after(() => running.close());
+  const created = await fetch(running.url + '/v1/stores', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${COMPANY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'North' }),
+  }).then((response) => response.json());
+  const issued = await fetch(running.url + '/v1/serials', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${COMPANY}`, 'content-type': 'application/json' },
+    body: '{}',
+  }).then((response) => response.json());
+  const session = await fetch(running.url + '/v1/sessions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ storeId: created.storeId, password: created.password, terminalId: 'term-1' }),
+  }).then((response) => response.json());
+  assert.equal((await fetch(running.url + '/v1/sales', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${session.token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      storeId: created.storeId,
+      terminalId: 'term-1',
+      serial: issued.serial,
+      amount: 2500,
+      payeeName: 'Jamie Cole',
+    }),
+  })).status, 200);
+
+  const chrome = await launchChrome();
+  t.after(() => chrome.close());
+  const tab = await connectPage(chrome.port, running.url + '/cash-out');
+  t.after(() => {
+    tab.pageWs.close();
+    tab.browserWs.close();
+  });
+  const empty = await tab.evaluate(`({
+    serial: document.querySelector('#serial').value,
+    amount: document.querySelector('#amount').value,
+    accountField: document.querySelector('[name=routing], [name=account], #routing, #account')
+  })`);
+  assert.deepEqual(empty, { serial: '', amount: '', accountField: null });
+  assert.equal(await tab.evaluate(`document.querySelector('h1').textContent`), 'Free Mason Mail Service');
+
+  await tab.evaluate(`(async () => {
+    document.querySelector('#store-id').value = ${JSON.stringify(created.storeId)};
+    document.querySelector('#password').value = ${JSON.stringify(created.password)};
+    document.querySelector('#terminal-id').value = 'term-1';
+    document.querySelector('#sign-in-button').click();
+    await new Promise((resolve, reject) => {
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (!document.querySelector('#cash-out').hidden) {
+          clearInterval(timer);
+          resolve(true);
+        } else if (Date.now() - started > 4000) {
+          clearInterval(timer);
+          reject(new Error(document.querySelector('#message').textContent || 'sign in failed'));
+        }
+      }, 20);
+    });
+  })()`);
+  await tab.evaluate(`(async () => {
+    document.querySelector('#serial').value = ${JSON.stringify(issued.serial)};
+    document.querySelector('#amount').value = '2500';
+    document.querySelector('#check-button').click();
+    await new Promise((resolve, reject) => {
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (document.querySelector('#message').textContent === 'Pay') {
+          clearInterval(timer);
+          resolve(true);
+        } else if (Date.now() - started > 4000) {
+          clearInterval(timer);
+          reject(new Error(document.querySelector('#message').textContent || 'check failed'));
+        }
+      }, 20);
+    });
+  })()`);
+  assert.equal(await tab.evaluate(`document.querySelector('#confirm-button').hidden`), false);
+  await tab.evaluate(`(async () => {
+    document.querySelector('#confirm-button').click();
+    await new Promise((resolve, reject) => {
+      const started = Date.now();
+      const timer = setInterval(() => {
+        if (document.querySelector('#message').textContent === 'Paid in our records') {
+          clearInterval(timer);
+          resolve(true);
+        } else if (Date.now() - started > 4000) {
+          clearInterval(timer);
+          reject(new Error(document.querySelector('#message').textContent || 'confirm failed'));
+        }
+      }, 20);
+    });
+  })()`);
+  const record = await fetch(running.url + '/v1/serials/' + issued.serial, {
+    headers: { authorization: `Bearer ${COMPANY}` },
+  }).then((response) => response.json());
+  assert.equal(record.paid, true);
+  assert.equal(record.unpaid, false);
+  assert.equal(record.amount, 2500);
+});

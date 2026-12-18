@@ -1048,6 +1048,7 @@ function evaluateTestBarcode(getSerial, input, issuer) {
 
 // lib/server.mjs
 var PAGE_PATH = fileURLToPath(new URL("../public/index.html", import.meta.url));
+var CASH_PAGE_PATH = fileURLToPath(new URL("../public/cash-out.html", import.meta.url));
 var SALE_MESSAGE = Object.freeze({
   not_ours: "Not our serial",
   stopped: "Stopped",
@@ -1083,8 +1084,8 @@ function escapeAttr(value) {
     ">": "&gt;"
   })[character]);
 }
-function sendPage(res, sampleLogin, pageHtml2) {
-  let html = typeof pageHtml2 === "string" ? pageHtml2 : readFileSync2(PAGE_PATH, "utf8");
+function sendPage(res, sampleLogin, pageHtml2, fallbackPath = PAGE_PATH) {
+  let html = typeof pageHtml2 === "string" ? pageHtml2 : readFileSync2(fallbackPath, "utf8");
   if (sampleLogin) {
     html = html.replace('id="store-id"', `id="store-id" value="${escapeAttr(sampleLogin.storeId)}"`);
     html = html.replace('id="password"', `id="password" value="${escapeAttr(sampleLogin.password)}"`);
@@ -1121,6 +1122,7 @@ async function readJson(req) {
 }
 function match(method, path) {
   if (method === "GET" && (path === "/" || path === "/sale")) return { name: "page" };
+  if (method === "GET" && path === "/cash-out") return { name: "cashOutPage" };
   if (method === "GET" && path === "/v1/health") return { name: "health" };
   if (method === "POST" && path === "/v1/stores") return { name: "createStore" };
   if (method === "POST" && path === "/v1/serials") return { name: "createSerial" };
@@ -1181,7 +1183,7 @@ function saleResponse(result) {
     }
   };
 }
-function createServer({ ledger, companyToken: companyToken2, sampleLogin = null, pageHtml: pageHtml2 = null }) {
+function createServer({ ledger, companyToken: companyToken2, sampleLogin = null, pageHtml: pageHtml2 = null, cashOutHtml: cashOutHtml2 = null }) {
   if (typeof companyToken2 !== "string" || companyToken2.length < 16 || /\s/.test(companyToken2)) {
     throw new LedgerError(500, "config", "COMPANY_TOKEN must be at least 16 characters with no whitespace");
   }
@@ -1195,6 +1197,10 @@ function createServer({ ledger, companyToken: companyToken2, sampleLogin = null,
       }
       if (route.name === "page") {
         sendPage(res, sampleLogin, pageHtml2);
+        return;
+      }
+      if (route.name === "cashOutPage") {
+        sendPage(res, sampleLogin, cashOutHtml2, CASH_PAGE_PATH);
         return;
       }
       if (route.name === "health") {
@@ -1298,11 +1304,12 @@ function createServer({ ledger, companyToken: companyToken2, sampleLogin = null,
         requireStore(auth);
         const body = await readJson(req);
         sameTerminal(body, auth);
+        const issuer = ledger.issuer();
         const result = await ledger.requestCashOut({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
-          routing: body.routing,
-          account: body.account,
+          routing: typeof body.routing === "string" && body.routing.length > 0 ? body.routing : issuer.routing,
+          account: typeof body.account === "string" && body.account.length > 0 ? body.account : issuer.account,
           serial: body.serial,
           amount: body.amount
         });
@@ -1416,7 +1423,7 @@ var pageHtml = `<!DOCTYPE html>
 </head>
 <body>
   <h1>Free Mason Mail Service</h1>
-  <p class="note">Sale. Amount is the number of cents.</p>
+  <p class="note">Sale. Amount is the number of cents. <a href="/cash-out">Cash out</a></p>
   <form id="sign-in">
     <label for="store-id">Store id</label>
     <input id="store-id" name="storeId" autocomplete="off" required>
@@ -1563,6 +1570,147 @@ var pageHtml = `<!DOCTYPE html>
 </body>
 </html>
 `;
+var cashOutHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Free Mason Mail Service</title>
+  <style>
+    body { font: 16px/1.4 sans-serif; margin: 32px; padding-bottom: 24px; max-width: 40rem; color: #111; background: #fff; }
+    h1 { font-size: 1.4rem; font-weight: 650; margin: 0 0 0.25rem; }
+    p.note { margin: 0 0 1rem; color: #333; }
+    label { display: block; margin-top: 0.9rem; font-weight: 600; }
+    input { display: block; width: 100%; box-sizing: border-box; margin-top: 0.3rem; padding: 0.45rem 0.55rem; font: inherit; border: 1px solid #222; background: #fff; }
+    button { margin-top: 1.1rem; font: inherit; padding: 0.45rem 0.9rem; }
+    #message { min-height: 1.4rem; margin: 1rem 0 0; }
+  </style>
+</head>
+<body>
+  <h1>Free Mason Mail Service</h1>
+  <p class="note">Cash out. Amount is the number of cents. <a href="/">Sale</a></p>
+  <form id="sign-in">
+    <label for="store-id">Store id</label>
+    <input id="store-id" name="storeId" autocomplete="off" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <label for="terminal-id">Terminal</label>
+    <input id="terminal-id" name="terminalId" value="term-1" autocomplete="off" required>
+    <button id="sign-in-button" type="submit">Sign in</button>
+  </form>
+  <form id="cash-out" hidden>
+    <label for="serial">Serial</label>
+    <input id="serial" name="serial" autocomplete="off">
+    <label for="amount">Amount</label>
+    <input id="amount" name="amount" inputmode="numeric" autocomplete="off">
+    <button id="check-button" type="submit">Check</button>
+  </form>
+  <p id="message" role="status"></p>
+  <button id="confirm-button" type="button" hidden>Confirm</button>
+  <script>
+    const signInForm = document.querySelector('#sign-in');
+    const cashOutForm = document.querySelector('#cash-out');
+    const message = document.querySelector('#message');
+    const serialInput = document.querySelector('#serial');
+    const amountInput = document.querySelector('#amount');
+    const confirmButton = document.querySelector('#confirm-button');
+    let session = null;
+    let pending = null;
+
+    function show(text) {
+      message.textContent = text;
+    }
+
+    async function request(path, options) {
+      const response = await fetch(path, options);
+      const json = await response.json();
+      return { status: response.status, json };
+    }
+
+    function storeHeaders() {
+      return { authorization: 'Bearer ' + session.token };
+    }
+
+    signInForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      show('');
+      const result = await request('/v1/sessions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          storeId: signInForm.storeId.value.trim(),
+          password: signInForm.password.value,
+          terminalId: signInForm.terminalId.value.trim(),
+        }),
+      });
+      if (result.status !== 200) {
+        show(result.json.message || 'Login failed');
+        return;
+      }
+      session = {
+        token: result.json.token,
+        storeId: result.json.storeId,
+        terminalId: result.json.terminalId,
+      };
+      serialInput.value = '';
+      amountInput.value = '';
+      signInForm.hidden = true;
+      cashOutForm.hidden = false;
+    });
+
+    cashOutForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      show('');
+      confirmButton.hidden = true;
+      pending = null;
+      const serial = serialInput.value.trim();
+      const amount = Number(amountInput.value);
+      if (!serial || !Number.isInteger(amount) || amount < 1) {
+        show('Serial and amount are required');
+        return;
+      }
+      const result = await request('/v1/cash-outs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...storeHeaders() },
+        body: JSON.stringify({
+          storeId: session.storeId,
+          terminalId: session.terminalId,
+          serial,
+          amount,
+        }),
+      });
+      if (result.json.decision === 'pay') {
+        pending = { serial, amount };
+        confirmButton.hidden = false;
+        show('Pay');
+        return;
+      }
+      show(result.json.message || 'Declined');
+    });
+
+    confirmButton.addEventListener('click', async () => {
+      if (!pending) return;
+      const result = await request('/v1/cash-outs/' + pending.serial + '/confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...storeHeaders() },
+        body: JSON.stringify({
+          storeId: session.storeId,
+          terminalId: session.terminalId,
+          serial: pending.serial,
+          amount: pending.amount,
+        }),
+      });
+      confirmButton.hidden = true;
+      pending = null;
+      if (result.json.confirmed === true && result.json.paid === true) {
+        show('Paid in our records');
+        return;
+      }
+      show(result.json.message || 'Not confirmed');
+    });
+  </script>
+</body>
+</html>
+`;
 if (companyToken.length < 16 || /\s/.test(companyToken)) {
   console.error("Set COMPANY_TOKEN to a secret of at least 16 characters with no whitespace.");
   process.exit(1);
@@ -1585,7 +1733,7 @@ try {
     for (let i = 0; i < 5; i += 1) await ledger.company.createSerial();
     sampleLogin = { storeId: store.storeId, password: store.password, terminalId: "term-1" };
   }
-  httpServer = createServer({ ledger, companyToken, sampleLogin, pageHtml });
+  httpServer = createServer({ ledger, companyToken, sampleLogin, pageHtml, cashOutHtml });
 } catch (error) {
   console.error(error);
   if (direct) process.exit(1);
@@ -1593,10 +1741,10 @@ try {
 function handler(req, res) {
   if (!httpServer) {
     const path = (req.url || "/").split("?")[0];
-    if ((req.method || "GET") === "GET" && (path === "/" || path === "/sale")) {
+    if ((req.method || "GET") === "GET" && (path === "/" || path === "/sale" || path === "/cash-out")) {
       res.statusCode = 200;
       res.setHeader("content-type", "text/html; charset=utf-8");
-      res.end(pageHtml);
+      res.end(path === "/cash-out" ? cashOutHtml : pageHtml);
       return;
     }
     res.statusCode = 503;
