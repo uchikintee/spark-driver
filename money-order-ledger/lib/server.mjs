@@ -55,10 +55,14 @@ function sendPage(res, sampleLogin, pageHtml, fallbackPath = PAGE_PATH) {
   let html = typeof pageHtml === 'string' ? pageHtml : readFileSync(fallbackPath, 'utf8');
   if (sampleLogin) {
     html = html.replace('id="store-id"', `id="store-id" value="${escapeAttr(sampleLogin.storeId)}"`);
-    html = html.replace('id="password"', `id="password" value="${escapeAttr(sampleLogin.password)}"`);
     html = html.replace('id="terminal-id" name="terminalId" value="term-1"', `id="terminal-id" name="terminalId" value="${escapeAttr(sampleLogin.terminalId)}"`);
   }
   writeBody(res, 200, 'text/html; charset=utf-8', Buffer.from(html));
+}
+
+function clientAddress(req) {
+  const forwarded = req.socket?.remoteAddress;
+  return typeof forwarded === 'string' && forwarded.length > 0 ? forwarded : 'unknown';
 }
 
 function bearer(req) {
@@ -163,6 +167,27 @@ export function createServer({ ledger, companyToken, sampleLogin = null, pageHtm
     throw new LedgerError(500, 'config', 'COMPANY_TOKEN must be at least 16 characters with no whitespace');
   }
 
+  const loginAttempts = new Map();
+
+  function allowLogin(req, storeId) {
+    const storeKey = typeof storeId === 'string' ? storeId.slice(0, 64) : '';
+    const key = `${clientAddress(req)}\n${storeKey}`;
+    const now = Date.now();
+    const recent = (loginAttempts.get(key) || []).filter((at) => now - at < 60_000);
+    if (recent.length >= 8) {
+      loginAttempts.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    loginAttempts.set(key, recent);
+    if (loginAttempts.size > 1000) {
+      for (const [attemptKey, times] of loginAttempts) {
+        if (times.every((at) => now - at >= 60_000)) loginAttempts.delete(attemptKey);
+      }
+    }
+    return true;
+  }
+
   return createHttpServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -199,6 +224,10 @@ export function createServer({ ledger, companyToken, sampleLogin = null, pageHtm
 
       if (route.name === 'login') {
         const body = await readJson(req);
+        if (!allowLogin(req, body.storeId)) {
+          send(res, 429, { error: 'too_many_attempts', message: 'Too many sign-in attempts' });
+          return;
+        }
         const result = ledger.login({
           storeId: body.storeId,
           password: body.password,

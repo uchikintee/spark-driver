@@ -481,3 +481,38 @@ test('the service does not call another issuer or mark a serial paid on its own'
   assert.equal((source.match(/paidAt\s*=/g) || []).length, 1);
   assert.equal(source.includes('function markPaid'), false);
 });
+
+test('the pages do not contain a store password', async () => {
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
+  const running = await startServer({
+    ledger,
+    companyToken: COMPANY,
+    sampleLogin: { storeId: 'st_example', password: 'super-secret-password', terminalId: 'term-9' },
+  });
+  const sale = await fetch(running.url + '/').then((response) => response.text());
+  const cashOut = await fetch(running.url + '/cash-out').then((response) => response.text());
+  await running.close();
+  assert.equal(sale.includes('super-secret-password'), false);
+  assert.equal(cashOut.includes('super-secret-password'), false);
+  assert.match(sale, /id="store-id" value="st_example"/);
+  assert.match(sale, /id="terminal-id" name="terminalId" value="term-9"/);
+  assert.equal(sale.includes('value="super-secret-password"'), false);
+});
+
+test('sign-in stops after eight attempts in a minute', async () => {
+  const app = await boot();
+  const created = await app.api('POST', '/v1/stores', { token: COMPANY, body: { name: 'North' } });
+  assert.equal(created.status, 201);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const failed = await app.api('POST', '/v1/sessions', {
+      body: { storeId: created.json.storeId, password: 'wrong-password', terminalId: 'term-1' },
+    });
+    assert.equal(failed.status, 401);
+  }
+  const blocked = await app.api('POST', '/v1/sessions', {
+    body: { storeId: created.json.storeId, password: created.json.password, terminalId: 'term-1' },
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.json.message, 'Too many sign-in attempts');
+  await app.close();
+});

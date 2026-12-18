@@ -1088,10 +1088,13 @@ function sendPage(res, sampleLogin, pageHtml2, fallbackPath = PAGE_PATH) {
   let html = typeof pageHtml2 === "string" ? pageHtml2 : readFileSync2(fallbackPath, "utf8");
   if (sampleLogin) {
     html = html.replace('id="store-id"', `id="store-id" value="${escapeAttr(sampleLogin.storeId)}"`);
-    html = html.replace('id="password"', `id="password" value="${escapeAttr(sampleLogin.password)}"`);
     html = html.replace('id="terminal-id" name="terminalId" value="term-1"', `id="terminal-id" name="terminalId" value="${escapeAttr(sampleLogin.terminalId)}"`);
   }
   writeBody(res, 200, "text/html; charset=utf-8", Buffer.from(html));
+}
+function clientAddress(req) {
+  const forwarded = req.socket?.remoteAddress;
+  return typeof forwarded === "string" && forwarded.length > 0 ? forwarded : "unknown";
 }
 function bearer(req) {
   const header = req.headers.authorization;
@@ -1187,6 +1190,26 @@ function createServer({ ledger, companyToken: companyToken2, sampleLogin = null,
   if (typeof companyToken2 !== "string" || companyToken2.length < 16 || /\s/.test(companyToken2)) {
     throw new LedgerError(500, "config", "COMPANY_TOKEN must be at least 16 characters with no whitespace");
   }
+  const loginAttempts = /* @__PURE__ */ new Map();
+  function allowLogin(req, storeId) {
+    const storeKey = typeof storeId === "string" ? storeId.slice(0, 64) : "";
+    const key = `${clientAddress(req)}
+${storeKey}`;
+    const now = Date.now();
+    const recent = (loginAttempts.get(key) || []).filter((at) => now - at < 6e4);
+    if (recent.length >= 8) {
+      loginAttempts.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    loginAttempts.set(key, recent);
+    if (loginAttempts.size > 1e3) {
+      for (const [attemptKey, times] of loginAttempts) {
+        if (times.every((at) => now - at >= 6e4)) loginAttempts.delete(attemptKey);
+      }
+    }
+    return true;
+  }
   return createHttpServer(async (req, res) => {
     try {
       const url = new URL(req.url || "/", "http://127.0.0.1");
@@ -1219,6 +1242,10 @@ function createServer({ ledger, companyToken: companyToken2, sampleLogin = null,
       }
       if (route.name === "login") {
         const body = await readJson(req);
+        if (!allowLogin(req, body.storeId)) {
+          send(res, 429, { error: "too_many_attempts", message: "Too many sign-in attempts" });
+          return;
+        }
         const result = ledger.login({
           storeId: body.storeId,
           password: body.password,
@@ -1728,10 +1755,12 @@ try {
   }
   const ledger = await createLedger({ routing, account, file });
   let sampleLogin = null;
-  if (generatedToken) {
+  const hosted = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "" || (process.env.DATABASE_URL?.trim() ?? "") !== "";
+  if (generatedToken && !hosted) {
     const store = await ledger.company.createStore({ name: "North" });
     for (let i = 0; i < 5; i += 1) await ledger.company.createSerial();
-    sampleLogin = { storeId: store.storeId, password: store.password, terminalId: "term-1" };
+    sampleLogin = { storeId: store.storeId, terminalId: "term-1" };
+    console.log(`Sample store ${store.storeId} on terminal term-1. Password: ${store.password}`);
   }
   httpServer = createServer({ ledger, companyToken, sampleLogin, pageHtml, cashOutHtml });
 } catch (error) {

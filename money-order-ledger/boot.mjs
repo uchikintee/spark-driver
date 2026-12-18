@@ -33,10 +33,12 @@ try {
   }
   const ledger = await createLedger({ routing, account, file });
   let sampleLogin = null;
-  if (generatedToken) {
+  const hosted = (process.env.CURSOR_APP_ID?.trim() ?? '') !== '' || (process.env.DATABASE_URL?.trim() ?? '') !== '';
+  if (generatedToken && !hosted) {
     const store = await ledger.company.createStore({ name: 'North' });
     for (let i = 0; i < 5; i += 1) await ledger.company.createSerial();
-    sampleLogin = { storeId: store.storeId, password: store.password, terminalId: 'term-1' };
+    sampleLogin = { storeId: store.storeId, terminalId: 'term-1' };
+    console.log(`Sample store ${store.storeId} on terminal term-1. Password: ${store.password}`);
   }
   httpServer = createServer({ ledger, companyToken, sampleLogin, pageHtml, cashOutHtml });
 } catch (error) {

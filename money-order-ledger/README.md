@@ -57,7 +57,7 @@ export LEDGER_ACCOUNT="CG-ACCOUNT"
 node boot.mjs
 ```
 
-The process listens on `127.0.0.1:4181` when `HOST` is set that way. If `LEDGER_ROUTING` or `LEDGER_ACCOUNT` is unset, the process uses `CG-ROUTING` and `CG-ACCOUNT`. If `COMPANY_TOKEN` is unset, the process generates one and fills the sale screen with a new store login. Set `PORT` or `HOST` to change the address. On this computer the ledger file is `money-order-ledger/data/ledger.json`. The hosted app keeps the same records in its own database. The file stores password hashes, not store passwords. Keep that file and `COMPANY_TOKEN` private. The company token is not a store login and must not be put on a terminal.
+The process listens on `127.0.0.1:4181` when `HOST` is set that way. If `LEDGER_ROUTING` or `LEDGER_ACCOUNT` is unset, the process uses `CG-ROUTING` and `CG-ACCOUNT`. If `COMPANY_TOKEN` is unset on this computer, the process generates one, creates a sample store, and prints that store password once in the terminal. The page does not contain the password. A hosted app does not create that sample store. Set `PORT` or `HOST` to change the address. Sign-in allows 8 attempts per minute for each store from the same address. On this computer the ledger file is `money-order-ledger/data/ledger.json`. The hosted app keeps the same records in its own database. The file stores password hashes, not store passwords. Keep that file and `COMPANY_TOKEN` private. The company token is not a store login and must not be put on a terminal.
 
 ## Tests
 
