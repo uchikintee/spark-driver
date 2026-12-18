@@ -7,7 +7,6 @@ import { spawn } from 'node:child_process';
 import { createLedger } from '../lib/ledger.mjs';
 import { startServer } from '../lib/server.mjs';
 import { readTestBarcode } from '../lib/sale-barcode.mjs';
-import { TEST_ACCOUNT, TEST_ROUTING } from '../lib/labels.mjs';
 
 const ROUTING = 'CG-ROUTING';
 const ACCOUNT = 'CG-ACCOUNT';
@@ -259,15 +258,15 @@ test('the sale page fills our serial, stores the payee, and shows the barcode', 
   assert.equal(filled.store, 'North');
   assert.equal(filled.serial, issued.serial);
   assert.equal(filled.message, 'Sold');
-  assert.equal(filled.payload.includes(TEST_ROUTING), true);
-  assert.equal(filled.payload.includes(TEST_ACCOUNT), true);
+  assert.equal(filled.payload.includes(ROUTING), true);
+  assert.equal(filled.payload.includes(ACCOUNT), true);
   const png = Buffer.from(filled.src.slice('data:image/png;base64,'.length), 'base64');
-  assert.deepEqual(readTestBarcode(png), {
+  assert.deepEqual(readTestBarcode(png, { routing: ROUTING, account: ACCOUNT }), {
     serial: issued.serial,
     amount: 2500,
     storeId: created.storeId,
-    routing: TEST_ROUTING,
-    account: TEST_ACCOUNT,
+    routing: ROUTING,
+    account: ACCOUNT,
   });
   const record = await fetch(running.url + '/v1/serials/' + issued.serial, {
     headers: { authorization: `Bearer ${COMPANY}` },

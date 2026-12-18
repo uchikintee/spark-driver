@@ -10,6 +10,7 @@ import { TEST_ACCOUNT, TEST_ROUTING } from '../lib/labels.mjs';
 
 const ROUTING = 'CG-ROUTING';
 const ACCOUNT = 'CG-ACCOUNT';
+const ISSUER = { routing: ROUTING, account: ACCOUNT };
 const COMPANY = 'test-company-token-0123456789';
 
 function clock() {
@@ -96,8 +97,8 @@ test('positive pay lists a sold unpaid serial and omits paid or stopped', async 
   assert.match(csv.contentType, /^text\/csv/);
   assert.deepEqual(csv.text.trimEnd().split('\n'), [
     'routing,account,serial,amount_cents,sold_date',
-    `${TEST_ROUTING},${TEST_ACCOUNT},${unpaid},2500,${unpaidSale.json.soldAt}`,
-    `${TEST_ROUTING},${TEST_ACCOUNT},${openPay},2600,${openSale.json.soldAt}`,
+    `${ROUTING},${ACCOUNT},${unpaid},2500,${unpaidSale.json.soldAt}`,
+    `${ROUTING},${ACCOUNT},${openPay},2600,${openSale.json.soldAt}`,
   ]);
   assert.equal(csv.text.includes(paid), false);
   assert.equal(csv.text.includes(stopped), false);
@@ -124,11 +125,13 @@ test('positive pay refuses an account number and does not store the test labels'
     ...saleResult.serial,
     routing: 'NOT-A-ROUTING',
     account: 'NOT-AN-ACCOUNT',
-  }]);
+  }], ISSUER);
   assert.equal(csv.includes('NOT-A-ROUTING'), false);
   assert.equal(csv.includes('NOT-AN-ACCOUNT'), false);
-  assert.match(csv, new RegExp(`^routing,account,serial,amount_cents,sold_date\\n${TEST_ROUTING},${TEST_ACCOUNT},${created.serial},2500,`));
+  assert.match(csv, new RegExp(`^routing,account,serial,amount_cents,sold_date\\n${ROUTING},${ACCOUNT},${created.serial},2500,`));
   const raw = readFileSync(file, 'utf8');
+  assert.equal(raw.includes(ROUTING), false);
+  assert.equal(raw.includes(ACCOUNT), false);
   assert.equal(raw.includes(TEST_ROUTING), false);
   assert.equal(raw.includes(TEST_ACCOUNT), false);
   assert.throws(() => positivePayCsv(saleResult, 'NOT-A-ROUTING'));

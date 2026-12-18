@@ -287,7 +287,7 @@ export function createServer({ ledger, companyToken }) {
       if (route.name === 'positivePay') {
         requireCompany(auth);
         assertNoAccountFields(url);
-        const csv = positivePayCsv(ledger.company.listSerials());
+        const csv = positivePayCsv(ledger.company.listSerials(), ledger.issuer());
         sendText(res, 200, 'text/csv; charset=utf-8', csv, {
           'content-disposition': 'attachment; filename="positive-pay.csv"',
         });
@@ -308,6 +308,7 @@ export function createServer({ ledger, companyToken }) {
         const checked = evaluateTestBarcode(
           (serial) => ledger.company.getSerial(serial),
           { serial: body.serial, amount: body.amount, storeId: auth.storeId },
+          ledger.issuer(),
         );
         send(res, 200, {
           ...checked.result,

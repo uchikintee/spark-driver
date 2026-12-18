@@ -1,6 +1,7 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { companyIssuer } from './labels.mjs';
 import { cleanName, cleanPayeeName, cleanSerialKey, cleanTerminalId, decline, LedgerError, parseCents } from './money.mjs';
 
 const SCRYPT_KEYLEN = 32;
@@ -109,14 +110,7 @@ function requireRecordShape(record) {
  * confirmCashOut runs against an open pay on that same serial.
  */
 export function createLedger(options = {}) {
-  const routing = options.routing;
-  const account = options.account;
-  if (typeof routing !== 'string' || routing.length < 1 || routing.length > 32) {
-    throw new LedgerError(500, 'config', 'LEDGER_ROUTING is required');
-  }
-  if (typeof account !== 'string' || account.length < 1 || account.length > 32) {
-    throw new LedgerError(500, 'config', 'LEDGER_ACCOUNT is required');
-  }
+  const { routing, account } = companyIssuer(options.routing, options.account);
   const scryptN = options.scryptN ?? 16384;
   if (!Number.isInteger(scryptN) || scryptN < 1024 || (scryptN & (scryptN - 1)) !== 0) {
     throw new LedgerError(500, 'config', 'Invalid password hash cost');
@@ -386,5 +380,8 @@ export function createLedger(options = {}) {
     requestCashOut,
     confirmCashOut,
     account: storeAccount,
+    issuer() {
+      return { routing, account };
+    },
   };
 }
