@@ -26,6 +26,8 @@
     <button id="sign-in-button" type="submit">Sign in</button>
   </form>
   <form id="cash-out" hidden>
+    <label for="scan">Scan</label>
+    <input id="scan" name="scan" autocomplete="off">
     <label for="serial">Serial</label>
     <input id="serial" name="serial" autocomplete="off">
     <label for="amount">Amount</label>
@@ -38,6 +40,7 @@
     const signInForm = document.querySelector('#sign-in');
     const cashOutForm = document.querySelector('#cash-out');
     const message = document.querySelector('#message');
+    const scanInput = document.querySelector('#scan');
     const serialInput = document.querySelector('#serial');
     const amountInput = document.querySelector('#amount');
     const confirmButton = document.querySelector('#confirm-button');
@@ -81,8 +84,30 @@
       };
       serialInput.value = '';
       amountInput.value = '';
+      scanInput.value = '';
       signInForm.hidden = true;
       cashOutForm.hidden = false;
+      scanInput.focus();
+    });
+
+    function applyScan(text) {
+      const parts = text.trim().split('|');
+      if (parts.length !== 6 || parts[0] !== 'CG1') return false;
+      if (!/^CGMO-[0-9A-F]{16}$/.test(parts[1]) || !/^[1-9][0-9]{0,7}$/.test(parts[2])) return false;
+      serialInput.value = parts[1];
+      amountInput.value = parts[2];
+      scanInput.value = '';
+      return true;
+    }
+
+    scanInput.addEventListener('input', () => {
+      applyScan(scanInput.value);
+    });
+
+    scanInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!applyScan(scanInput.value) && scanInput.value.trim()) show('Scan was not read');
     });
 
     cashOutForm.addEventListener('submit', async (event) => {

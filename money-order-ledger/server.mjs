@@ -1446,6 +1446,10 @@ var pageHtml = `<!DOCTYPE html>
     #barcode { margin-top: 1.25rem; }
     #barcode img { display: block; width: 100%; height: auto; }
     #payload { margin: 0.6rem 0 0; white-space: pre-line; }
+    @media print {
+      #sign-in, #sale, #message, .note, h1, #print-button { display: none !important; }
+      #barcode { display: block !important; }
+    }
   </style>
 </head>
 <body>
@@ -1473,8 +1477,12 @@ var pageHtml = `<!DOCTYPE html>
   </form>
   <p id="message" role="status"></p>
   <div id="barcode" hidden>
-    <img id="barcode-image" alt="Test barcode">
+    <p id="slip-title">Free Mason Mail Service</p>
+    <p id="slip-payee"></p>
+    <p id="slip-amount"></p>
+    <img id="barcode-image" alt="Sale barcode">
     <p id="payload"></p>
+    <button id="print-button" type="button">Print</button>
   </div>
   <script>
     const signInForm = document.querySelector('#sign-in');
@@ -1582,6 +1590,8 @@ var pageHtml = `<!DOCTYPE html>
         show(barcode.json.message || 'Barcode was not written');
         return;
       }
+      document.querySelector('#slip-payee').textContent = payeeName;
+      document.querySelector('#slip-amount').textContent = amount + ' cents';
       document.querySelector('#barcode-image').src = 'data:image/png;base64,' + barcode.json.pngBase64;
       document.querySelector('#payload').textContent = [
         barcode.json.serial,
@@ -1593,6 +1603,8 @@ var pageHtml = `<!DOCTYPE html>
       document.querySelector('#barcode').hidden = false;
       show('Sold');
     });
+
+    document.querySelector('#print-button').addEventListener('click', () => window.print());
   </script>
 </body>
 </html>
@@ -1625,6 +1637,8 @@ var cashOutHtml = `<!DOCTYPE html>
     <button id="sign-in-button" type="submit">Sign in</button>
   </form>
   <form id="cash-out" hidden>
+    <label for="scan">Scan</label>
+    <input id="scan" name="scan" autocomplete="off">
     <label for="serial">Serial</label>
     <input id="serial" name="serial" autocomplete="off">
     <label for="amount">Amount</label>
@@ -1637,6 +1651,7 @@ var cashOutHtml = `<!DOCTYPE html>
     const signInForm = document.querySelector('#sign-in');
     const cashOutForm = document.querySelector('#cash-out');
     const message = document.querySelector('#message');
+    const scanInput = document.querySelector('#scan');
     const serialInput = document.querySelector('#serial');
     const amountInput = document.querySelector('#amount');
     const confirmButton = document.querySelector('#confirm-button');
@@ -1680,8 +1695,30 @@ var cashOutHtml = `<!DOCTYPE html>
       };
       serialInput.value = '';
       amountInput.value = '';
+      scanInput.value = '';
       signInForm.hidden = true;
       cashOutForm.hidden = false;
+      scanInput.focus();
+    });
+
+    function applyScan(text) {
+      const parts = text.trim().split('|');
+      if (parts.length !== 6 || parts[0] !== 'CG1') return false;
+      if (!/^CGMO-[0-9A-F]{16}$/.test(parts[1]) || !/^[1-9][0-9]{0,7}$/.test(parts[2])) return false;
+      serialInput.value = parts[1];
+      amountInput.value = parts[2];
+      scanInput.value = '';
+      return true;
+    }
+
+    scanInput.addEventListener('input', () => {
+      applyScan(scanInput.value);
+    });
+
+    scanInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!applyScan(scanInput.value) && scanInput.value.trim()) show('Scan was not read');
     });
 
     cashOutForm.addEventListener('submit', async (event) => {

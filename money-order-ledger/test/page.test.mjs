@@ -258,6 +258,8 @@ test('the sale page fills our serial, stores the payee, and shows the barcode', 
   assert.equal(filled.store, 'North');
   assert.equal(filled.serial, issued.serial);
   assert.equal(filled.message, 'Sold');
+  assert.equal(await tab.evaluate(`document.querySelector('#slip-payee').textContent`), 'Jamie Cole');
+  assert.equal(await tab.evaluate(`document.querySelector('#print-button').textContent`), 'Print');
   assert.equal(filled.payload.includes(ROUTING), true);
   assert.equal(filled.payload.includes(ACCOUNT), true);
   const png = Buffer.from(filled.src.slice('data:image/png;base64,'.length), 'base64');
@@ -355,8 +357,11 @@ test('the cash-out page pays with our account and confirms the serial paid', asy
     });
   })()`);
   await tab.evaluate(`(async () => {
-    document.querySelector('#serial').value = ${JSON.stringify(issued.serial)};
-    document.querySelector('#amount').value = '2500';
+    document.querySelector('#scan').value = ${JSON.stringify(['CG1', issued.serial, '2500', created.storeId, ROUTING, ACCOUNT].join('|'))};
+    document.querySelector('#scan').dispatchEvent(new Event('input', { bubbles: true }));
+    if (document.querySelector('#serial').value !== ${JSON.stringify(issued.serial)} || document.querySelector('#amount').value !== '2500') {
+      throw new Error('scan was not read');
+    }
     document.querySelector('#check-button').click();
     await new Promise((resolve, reject) => {
       const started = Date.now();

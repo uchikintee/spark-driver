@@ -76,7 +76,9 @@ The barcode payload is the serial, the amount in cents, the store id, and this c
 
 ## Cash-out page
 
-Open `http://127.0.0.1:4181/cash-out`. Sign in with the store id, the password, and a terminal id. Enter the serial and the amount in cents. Check uses this computer's routing and account. The page does not ask for a client account. Pay means the serial can be confirmed. Confirm marks it paid in this ledger. It does not move money at the bank.
+Open `http://127.0.0.1:4181/cash-out`. Sign in with the store id, the password, and a terminal id. Scan the sale barcode into Scan, or enter the serial and the amount in cents. Check uses this computer's routing and account. The page does not ask for a client account. Pay means the serial can be confirmed. Confirm marks it paid in this ledger. It does not move money at the bank.
+
+On the sale page, Print prints the payee, the amount, the serial, and the barcode.
 
 ## API
 
