@@ -152,7 +152,7 @@ async function connectPage(port, url) {
 }
 
 test('the sale page fills our serial, stores the payee, and shows the barcode', async (t) => {
-  const ledger = createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
   const running = await startServer({ ledger, companyToken: COMPANY });
   t.after(() => running.close());
   const chrome = await launchChrome();

@@ -19,7 +19,7 @@ function clock() {
 }
 
 async function boot() {
-  const ledger = createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
   const running = await startServer({ ledger, companyToken: COMPANY });
   async function api(method, path, { token, body } = {}) {
     const response = await fetch(running.url + path, {
@@ -108,14 +108,14 @@ test('positive pay lists a sold unpaid serial and omits paid or stopped', async 
   assert.equal(still.json.paid, false);
 });
 
-test('positive pay refuses an account number and does not store the test labels', () => {
+test('positive pay refuses an account number and does not store the test labels', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const file = join(dir, 'ledger.json');
-  const ledger = createLedger({ routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 });
-  const store = ledger.company.createStore({ name: 'North' });
-  const created = ledger.company.createSerial();
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 });
+  const store = await ledger.company.createStore({ name: 'North' });
+  const created = await ledger.company.createSerial();
   const session = ledger.login({ storeId: store.storeId, password: store.password, terminalId: 'term-1' });
-  const saleResult = ledger.sell({
+  const saleResult = await ledger.sell({
     storeId: session.storeId,
     terminalId: session.terminalId,
     serial: created.serial,

@@ -20,11 +20,15 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
   process.exit(1);
 }
 
-const ledger = createLedger({ routing, account, file });
+if ((process.env.DATABASE_URL?.trim() ?? '') !== '') {
+  const { migrate } = await import('./lib/migrate.mjs');
+  await migrate();
+}
+const ledger = await createLedger({ routing, account, file });
 let sampleLogin = null;
 if (generatedToken) {
-  const store = ledger.company.createStore({ name: 'North' });
-  for (let i = 0; i < 5; i += 1) ledger.company.createSerial();
+  const store = await ledger.company.createStore({ name: 'North' });
+  for (let i = 0; i < 5; i += 1) await ledger.company.createSerial();
   sampleLogin = { storeId: store.storeId, password: store.password, terminalId: 'term-1' };
 }
 const running = await startServer({ ledger, companyToken, host, port, sampleLogin });

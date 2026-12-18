@@ -208,14 +208,14 @@ export function createServer({ ledger, companyToken, sampleLogin = null }) {
       if (route.name === 'createStore') {
         requireCompany(auth);
         const body = await readJson(req);
-        send(res, 201, ledger.company.createStore({ name: body.name }));
+        send(res, 201, await ledger.company.createStore({ name: body.name }));
         return;
       }
 
       if (route.name === 'createSerial') {
         requireCompany(auth);
         await readJson(req);
-        const created = ledger.company.createSerial();
+        const created = await ledger.company.createSerial();
         if (!isOurSerialFormat(created.serial)) throw new Error('serial format drifted');
         send(res, 201, created);
         return;
@@ -240,7 +240,7 @@ export function createServer({ ledger, companyToken, sampleLogin = null }) {
 
       if (route.name === 'stop' || route.name === 'clearStop' || route.name === 'clearOpenPay') {
         requireCompany(auth);
-        const result = ledger.company[route.name](route.serial);
+        const result = await ledger.company[route.name](route.serial);
         if (!result.ok) {
           send(res, result.status, { ok: false, reason: result.reason });
           return;
@@ -270,7 +270,7 @@ export function createServer({ ledger, companyToken, sampleLogin = null }) {
         requireStore(auth);
         const body = await readJson(req);
         sameTerminal(body, auth);
-        const result = ledger.sell({
+        const result = await ledger.sell({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
           serial: body.serial,
@@ -286,7 +286,7 @@ export function createServer({ ledger, companyToken, sampleLogin = null }) {
         requireStore(auth);
         const body = await readJson(req);
         sameTerminal(body, auth);
-        const result = ledger.requestCashOut({
+        const result = await ledger.requestCashOut({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
           routing: body.routing,
@@ -345,7 +345,7 @@ export function createServer({ ledger, companyToken, sampleLogin = null }) {
         if (body.serial !== route.serial) {
           throw new LedgerError(400, 'invalid_serial', 'Serial does not match');
         }
-        const result = ledger.confirmCashOut({
+        const result = await ledger.confirmCashOut({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
           serial: route.serial,

@@ -9,6 +9,11 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "build": "node scripts/migrate.mjs",
     "test": "node --test"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "pg": "^8.16.3"
   }
 }

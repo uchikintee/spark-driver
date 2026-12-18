@@ -17,7 +17,7 @@ function clock() {
 }
 
 async function boot() {
-  const ledger = createLedger({
+  const ledger = await createLedger({
     routing: ROUTING,
     account: ACCOUNT,
     now: clock(),
@@ -414,23 +414,23 @@ test('a terminal cannot sell as a different store', async (t) => {
   assert.equal(storeList.status, 403);
 });
 
-test('open pay and paid state survive a restart without the store password', () => {
+test('open pay and paid state survive a restart without the store password', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const file = join(dir, 'ledger.json');
   const options = { routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 };
-  const first = createLedger(options);
-  const store = first.company.createStore({ name: 'North' });
-  const created = first.company.createSerial();
+  const first = await createLedger(options);
+  const store = await first.company.createStore({ name: 'North' });
+  const created = await first.company.createSerial();
   const session = first.login({ storeId: store.storeId, password: store.password, terminalId: 'term-1' });
   assert.equal(session.ok, true);
-  const sale = first.sell({
+  const sale = await first.sell({
     storeId: session.storeId,
     terminalId: session.terminalId,
     serial: created.serial,
     amount: 2500,
   });
   assert.equal(sale.accepted, true);
-  const pay = first.requestCashOut({
+  const pay = await first.requestCashOut({
     storeId: session.storeId,
     terminalId: session.terminalId,
     routing: ROUTING,
@@ -440,10 +440,10 @@ test('open pay and paid state survive a restart without the store password', () 
   });
   assert.equal(pay.decision, 'pay');
 
-  const reloaded = createLedger(options);
+  const reloaded = await createLedger(options);
   assert.equal(reloaded.session(session.token), null);
   const again = reloaded.login({ storeId: store.storeId, password: store.password, terminalId: 'term-1' });
-  const blocked = reloaded.requestCashOut({
+  const blocked = await reloaded.requestCashOut({
     storeId: again.storeId,
     terminalId: again.terminalId,
     routing: ROUTING,
@@ -452,7 +452,7 @@ test('open pay and paid state survive a restart without the store password', () 
     amount: 2500,
   });
   assert.equal(blocked.reason, 'pay_outstanding');
-  const confirmed = reloaded.confirmCashOut({
+  const confirmed = await reloaded.confirmCashOut({
     storeId: again.storeId,
     terminalId: again.terminalId,
     serial: created.serial,
@@ -462,7 +462,7 @@ test('open pay and paid state survive a restart without the store password', () 
   assert.equal(confirmed.serial.paid, true);
   assert.equal(confirmed.serial.unpaid, false);
 
-  const persisted = createLedger(options);
+  const persisted = await createLedger(options);
   const view = persisted.company.getSerial(created.serial);
   assert.equal(view.paid, true);
   assert.equal(view.unpaid, false);
