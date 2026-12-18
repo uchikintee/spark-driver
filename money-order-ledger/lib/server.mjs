@@ -1,6 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createServer as createHttpServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
-import { isOurSerialFormat, LedgerError } from './money.mjs';
+import { decline, isOurSerialFormat, LedgerError, parseCents } from './money.mjs';
+import { positivePayCsv } from './positive-pay.mjs';
+import { evaluateTestBarcode } from './sale-barcode.mjs';
+import { assertNoAccountFields } from './labels.mjs';
+
+const PAGE_PATH = fileURLToPath(new URL('../public/index.html', import.meta.url));
 
 const SALE_MESSAGE = Object.freeze({
   not_ours: 'Not our serial',
@@ -17,12 +24,26 @@ function sameSecret(left, right) {
 
 function send(res, status, body) {
   const payload = JSON.stringify(body);
+  writeBody(res, status, 'application/json; charset=utf-8', Buffer.from(payload));
+}
+
+function sendText(res, status, contentType, text, extraHeaders) {
+  writeBody(res, status, contentType, Buffer.from(text), extraHeaders);
+}
+
+function writeBody(res, status, contentType, payload, extraHeaders = {}) {
   res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
+    'content-type': contentType,
     'cache-control': 'no-store',
-    'content-length': Buffer.byteLength(payload),
+    'content-length': payload.length,
+    ...extraHeaders,
   });
   res.end(payload);
+}
+
+function sendPage(res) {
+  const html = readFileSync(PAGE_PATH);
+  writeBody(res, 200, 'text/html; charset=utf-8', html);
 }
 
 function bearer(req) {
@@ -55,6 +76,7 @@ async function readJson(req) {
 }
 
 function match(method, path) {
+  if (method === 'GET' && (path === '/' || path === '/sale')) return { name: 'page' };
   if (method === 'GET' && path === '/v1/health') return { name: 'health' };
   if (method === 'POST' && path === '/v1/stores') return { name: 'createStore' };
   if (method === 'POST' && path === '/v1/serials') return { name: 'createSerial' };
@@ -63,6 +85,8 @@ function match(method, path) {
   if (method === 'POST' && path === '/v1/sessions') return { name: 'login' };
   if (method === 'POST' && path === '/v1/sales') return { name: 'sale' };
   if (method === 'POST' && path === '/v1/cash-outs') return { name: 'cashOut' };
+  if (method === 'POST' && path === '/v1/test-barcodes') return { name: 'testBarcode' };
+  if (method === 'GET' && path === '/v1/positive-pay') return { name: 'positivePay' };
   if (method === 'GET' && path === '/v1/account') return { name: 'account' };
   let found = /^\/v1\/serials\/(CGMO-[0-9A-F]{16})\/stop$/.exec(path);
   if (found && method === 'POST') return { name: 'stop', serial: found[1] };
@@ -106,6 +130,7 @@ function saleResponse(result) {
       accepted: true,
       serial: serial.serial,
       amount: serial.amount,
+      payeeName: serial.payeeName,
       sold: serial.sold,
       unpaid: serial.unpaid,
       paid: serial.paid,
@@ -130,6 +155,11 @@ export function createServer({ ledger, companyToken }) {
         send(res, 404, { error: 'not_found' });
         return;
       }
+      if (route.name === 'page') {
+        sendPage(res);
+        return;
+      }
+
       if (route.name === 'health') {
         send(res, 200, { ok: true, service: 'money-order-ledger' });
         return;
@@ -231,6 +261,7 @@ export function createServer({ ledger, companyToken }) {
           terminalId: auth.terminalId,
           serial: body.serial,
           amount: body.amount,
+          payeeName: body.payeeName,
         });
         const response = saleResponse(result);
         send(res, response.status, response.body);
@@ -250,6 +281,45 @@ export function createServer({ ledger, companyToken }) {
           amount: body.amount,
         });
         send(res, 200, result);
+        return;
+      }
+
+      if (route.name === 'positivePay') {
+        requireCompany(auth);
+        assertNoAccountFields(url);
+        const csv = positivePayCsv(ledger.company.listSerials());
+        sendText(res, 200, 'text/csv; charset=utf-8', csv, {
+          'content-disposition': 'attachment; filename="positive-pay.csv"',
+        });
+        return;
+      }
+
+      if (route.name === 'testBarcode') {
+        requireStore(auth);
+        const body = await readJson(req);
+        assertNoAccountFields(body);
+        assertNoAccountFields(url);
+        sameTerminal(body, auth);
+        parseCents(body.amount);
+        if (!isOurSerialFormat(body.serial)) {
+          send(res, 200, decline('never_sold'));
+          return;
+        }
+        const checked = evaluateTestBarcode(
+          (serial) => ledger.company.getSerial(serial),
+          { serial: body.serial, amount: body.amount, storeId: auth.storeId },
+        );
+        send(res, 200, {
+          ...checked.result,
+          serial: checked.fields.serial,
+          amount: checked.fields.amount,
+          storeId: checked.fields.storeId,
+          routing: checked.fields.routing,
+          account: checked.fields.account,
+          symbology: 'code128',
+          readBack: true,
+          pngBase64: checked.png.toString('base64'),
+        });
         return;
       }
 

@@ -31,7 +31,7 @@ If the routing or account is not ours, the answer is **Not our item**. This serv
 
 ## Company only
 
-The company creates serials, opens store accounts, places a stop, clears a stop, and clears an open pay that never confirmed.
+The company creates serials, opens store accounts, places a stop, clears a stop, and clears an open pay that never confirmed. The company can download a positive-pay CSV of serials that were sold and are still unpaid.
 
 A store token cannot set or clear a stop, cannot clear an open pay, and cannot list or read the serial database. There is no request that marks a serial paid without a pay answer followed by confirm on a serial this service created.
 
@@ -40,6 +40,7 @@ A store token cannot set or clear a stop, cannot clear an open pay, and cannot l
 - It does not call Western Union, MoneyGram, the Postal Service, or any other issuer.
 - It does not print a money order or any other negotiable instrument. A terminal may show the serial and the amount on its own screen.
 - It does not accept a serial it did not create.
+- It does not accept a bank routing number or an account number. The sale barcode and the positive-pay file use the labels TEST-ROUTING and TEST-ACCOUNT, and those labels are not saved on the serial.
 - Public cashing stays off. State money-transmitter licenses, and a bank account that holds the unpaid balances, are still required before any paper is cashable by the public. Sold and unpaid records can exist before that account does. Those records are not paper the public can cash.
 
 `LEDGER_ROUTING` and `LEDGER_ACCOUNT` are this company's own identifiers. The terminal sends the fields it scanned, and the ledger compares them. They are not printed onto a document.
@@ -64,6 +65,14 @@ The process listens on `127.0.0.1:4181`. Set `PORT` or `HOST` to change that. Th
 cd money-order-ledger
 node --test
 ```
+
+## Sale page
+
+Open `http://127.0.0.1:4181/`. Sign in with the store id, the password, and a terminal id. The sale form starts with empty fields labeled payee name, amount, store, and serial. Amount is the number of cents.
+
+The clerk enters the payee and the amount. Sell fills in the store and asks this service for a serial. The serial field is read-only. The clerk does not invent one. The sale is stored only when that serial is ours and unsold. The payee name is stored with the sale. The page then shows the test barcode for that sale.
+
+The barcode payload is the serial, the amount in cents, the store id, and the labels TEST-ROUTING and TEST-ACCOUNT. The serial stays unpaid. The page does not print a money order.
 
 ## API
 
@@ -135,6 +144,22 @@ Clear an open pay that never confirmed. The serial stays unpaid.
 
 ```sh
 curl -s -X POST http://127.0.0.1:4181/v1/serials/CGMO-…/clear-open-pay \
+  -H "authorization: Bearer $COMPANY_TOKEN"
+```
+
+Ask for a test barcode of a sold unpaid serial. The image is Code 128. Its payload is only the serial, the amount in cents, the signed-in store id, and the labels TEST-ROUTING and TEST-ACCOUNT. The route writes the image, reads that payload back, and checks the ledger. The answer is **pay** only when the serial is ours, it was sold, it is still unpaid, and the amount matches. Otherwise the decline reasons match cash-out: never sold, already paid, amount mismatch, or stopped. A pay answer does not mark the serial paid. A sample image is at `money-order-ledger/samples/test-barcode.png`.
+
+```sh
+curl -s -X POST http://127.0.0.1:4181/v1/test-barcodes \
+  -H "authorization: Bearer $STORE_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"storeId":"st_…","terminalId":"term-1","serial":"CGMO-…","amount":2500}'
+```
+
+Download the positive-pay file. Company token only. Each row is a serial we sold that is still unpaid, with the amount in cents and the sold date. The routing and account columns are the labels TEST-ROUTING and TEST-ACCOUNT.
+
+```sh
+curl -s http://127.0.0.1:4181/v1/positive-pay \
   -H "authorization: Bearer $COMPANY_TOKEN"
 ```
 

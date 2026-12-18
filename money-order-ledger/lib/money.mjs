@@ -32,6 +32,17 @@ export function decline(reason) {
   return { decision: 'decline', reason, message };
 }
 
+export function cleanPayeeName(name) {
+  if (typeof name !== 'string') {
+    throw new LedgerError(400, 'invalid_payee', 'Payee name is required');
+  }
+  const trimmed = name.trim();
+  if (trimmed.length < 1 || trimmed.length > 80 || /[\u0000-\u001f]/.test(trimmed)) {
+    throw new LedgerError(400, 'invalid_payee', 'Payee name is required');
+  }
+  return trimmed;
+}
+
 export function cleanName(name) {
   if (typeof name !== 'string') {
     throw new LedgerError(400, 'invalid_name', 'Store name is required');
