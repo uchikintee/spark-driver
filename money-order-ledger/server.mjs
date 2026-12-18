@@ -1,20 +1,18 @@
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createLedger } from './lib/ledger.mjs';
 import { startServer } from './lib/server.mjs';
 
-const companyToken = process.env.COMPANY_TOKEN;
-const routing = process.env.LEDGER_ROUTING;
-const account = process.env.LEDGER_ACCOUNT;
+const routing = process.env.LEDGER_ROUTING || 'CG-ROUTING';
+const account = process.env.LEDGER_ACCOUNT || 'CG-ACCOUNT';
+const generatedToken = !process.env.COMPANY_TOKEN;
+const companyToken = process.env.COMPANY_TOKEN || randomBytes(32).toString('hex');
 const file = process.env.LEDGER_FILE || fileURLToPath(new URL('./data/ledger.json', import.meta.url));
-const host = process.env.HOST || '127.0.0.1';
+const host = process.env.HOST || '0.0.0.0';
 const port = Number(process.env.PORT || 4181);
 
-if (!companyToken || companyToken.length < 16 || /\s/.test(companyToken)) {
+if (companyToken.length < 16 || /\s/.test(companyToken)) {
   console.error('Set COMPANY_TOKEN to a secret of at least 16 characters with no whitespace.');
-  process.exit(1);
-}
-if (!routing || !account) {
-  console.error('Set LEDGER_ROUTING and LEDGER_ACCOUNT to this company\'s own routing and account identifiers.');
   process.exit(1);
 }
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -23,5 +21,11 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
 }
 
 const ledger = createLedger({ routing, account, file });
-const running = await startServer({ ledger, companyToken, host, port });
+let sampleLogin = null;
+if (generatedToken) {
+  const store = ledger.company.createStore({ name: 'North' });
+  for (let i = 0; i < 5; i += 1) ledger.company.createSerial();
+  sampleLogin = { storeId: store.storeId, password: store.password, terminalId: 'term-1' };
+}
+const running = await startServer({ ledger, companyToken, host, port, sampleLogin });
 console.log(`money-order ledger listening on ${running.url}`);

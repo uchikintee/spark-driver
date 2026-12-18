@@ -41,9 +41,23 @@ function writeBody(res, status, contentType, payload, extraHeaders = {}) {
   res.end(payload);
 }
 
-function sendPage(res) {
-  const html = readFileSync(PAGE_PATH);
-  writeBody(res, 200, 'text/html; charset=utf-8', html);
+function escapeAttr(value) {
+  return String(value).replace(/[&"<>]/g, (character) => ({
+    '&': '&amp;',
+    '"': '&quot;',
+    '<': '&lt;',
+    '>': '&gt;',
+  })[character]);
+}
+
+function sendPage(res, sampleLogin) {
+  let html = readFileSync(PAGE_PATH, 'utf8');
+  if (sampleLogin) {
+    html = html.replace('id="store-id"', `id="store-id" value="${escapeAttr(sampleLogin.storeId)}"`);
+    html = html.replace('id="password"', `id="password" value="${escapeAttr(sampleLogin.password)}"`);
+    html = html.replace('id="terminal-id" name="terminalId" value="term-1"', `id="terminal-id" name="terminalId" value="${escapeAttr(sampleLogin.terminalId)}"`);
+  }
+  writeBody(res, 200, 'text/html; charset=utf-8', Buffer.from(html));
 }
 
 function bearer(req) {
@@ -142,7 +156,7 @@ function saleResponse(result) {
   };
 }
 
-export function createServer({ ledger, companyToken }) {
+export function createServer({ ledger, companyToken, sampleLogin = null }) {
   if (typeof companyToken !== 'string' || companyToken.length < 16 || /\s/.test(companyToken)) {
     throw new LedgerError(500, 'config', 'COMPANY_TOKEN must be at least 16 characters with no whitespace');
   }
@@ -156,7 +170,7 @@ export function createServer({ ledger, companyToken }) {
         return;
       }
       if (route.name === 'page') {
-        sendPage(res);
+        sendPage(res, sampleLogin);
         return;
       }
 
