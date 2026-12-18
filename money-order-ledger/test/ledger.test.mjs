@@ -473,7 +473,7 @@ test('open pay and paid state survive a restart without the store password', asy
 
 test('the service does not call another issuer or mark a serial paid on its own', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
-  const files = ['server.mjs', ...readdirSync(join(root, 'lib')).map((name) => join('lib', name))];
+  const files = ['boot.mjs', ...readdirSync(join(root, 'lib')).map((name) => join('lib', name))];
   const source = files.map((name) => readFileSync(join(root, name), 'utf8')).join('\n');
   for (const banned of ['westernunion', 'moneygram', 'usps.com', 'fetch(', 'http.request', 'https.request', 'pdf', 'micr']) {
     assert.equal(source.toLowerCase().includes(banned), false, banned);

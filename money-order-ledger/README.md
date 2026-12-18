@@ -54,7 +54,7 @@ cd money-order-ledger
 export COMPANY_TOKEN="$(openssl rand -hex 32)"
 export LEDGER_ROUTING="CG-ROUTING"
 export LEDGER_ACCOUNT="CG-ACCOUNT"
-node server.mjs
+node boot.mjs
 ```
 
 The process listens on `127.0.0.1:4181` when `HOST` is set that way. If `LEDGER_ROUTING` or `LEDGER_ACCOUNT` is unset, the process uses `CG-ROUTING` and `CG-ACCOUNT`. If `COMPANY_TOKEN` is unset, the process generates one and fills the sale screen with a new store login. Set `PORT` or `HOST` to change the address. On this computer the ledger file is `money-order-ledger/data/ledger.json`. The hosted app keeps the same records in its own database. The file stores password hashes, not store passwords. Keep that file and `COMPANY_TOKEN` private. The company token is not a store login and must not be put on a terminal.
