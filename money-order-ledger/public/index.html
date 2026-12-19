@@ -12,12 +12,26 @@
     input[readonly] { background: #f4f4f4; }
     button { margin-top: 1.1rem; font: inherit; padding: 0.45rem 0.9rem; }
     #message { min-height: 1.4rem; margin: 1rem 0 0; }
-    #barcode { margin-top: 1.25rem; }
-    #barcode img { display: block; width: 100%; height: auto; }
-    #payload { margin: 0.6rem 0 0; white-space: pre-line; }
+    #barcode {
+      margin-top: 1.25rem;
+      padding: 1rem 1.1rem 1.15rem;
+      border: 2px solid #111;
+      font-family: Georgia, "Palatino Linotype", Palatino, serif;
+    }
+    #slip-title {
+      margin: 0 0 0.7rem;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    #barcode p { margin: 0.25rem 0; }
+    #barcode img { display: block; width: 100%; height: auto; margin-top: 0.7rem; }
+    #payload { margin: 0.6rem 0 0; white-space: pre-line; font-family: Georgia, "Palatino Linotype", Palatino, serif; }
+    #slip-note { margin: 0.75rem 0 0; }
     @media print {
+      body { margin: 0.6in; max-width: none; }
       #sign-in, #sale, #message, .note, h1, #print-button { display: none !important; }
-      #barcode { display: block !important; }
+      #barcode { display: block !important; margin: 0; }
     }
   </style>
 </head>
@@ -49,8 +63,11 @@
     <p id="slip-title">Free Mason Mail Service</p>
     <p id="slip-payee"></p>
     <p id="slip-amount"></p>
+    <p id="slip-serial"></p>
+    <p id="slip-store"></p>
     <img id="barcode-image" alt="Sale barcode">
     <p id="payload"></p>
+    <p id="slip-note">Pay only at a Free Mason Mail Service store.</p>
     <button id="print-button" type="button">Print</button>
   </div>
   <script>
@@ -159,15 +176,15 @@
         show(barcode.json.message || 'Barcode was not written');
         return;
       }
-      document.querySelector('#slip-payee').textContent = payeeName;
+      document.querySelector('#slip-payee').textContent = 'Payee ' + payeeName;
       document.querySelector('#slip-amount').textContent = amount + ' cents';
+      document.querySelector('#slip-serial').textContent = 'Serial ' + next.json.serial;
+      document.querySelector('#slip-store').textContent = 'Store ' + session.name;
       document.querySelector('#barcode-image').src = 'data:image/png;base64,' + barcode.json.pngBase64;
       document.querySelector('#payload').textContent = [
         barcode.json.serial,
         barcode.json.amount + ' cents',
         barcode.json.storeId,
-        barcode.json.routing,
-        barcode.json.account,
       ].join('\n');
       document.querySelector('#barcode').hidden = false;
       show('Sold');
