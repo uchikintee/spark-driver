@@ -54,12 +54,12 @@ button,input,select{font-family:inherit}
 .driver-location-strip>svg:first-child{color:#0068ce;width:23px;height:23px}
 .driver-location-strip>svg:last-child{width:17px;height:17px;margin-left:auto;color:#6c7f90}
 .driver-location-strip>span{flex:1;min-width:0}.driver-location-strip strong{display:block;font-size:14px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}.driver-location-strip small{display:block;font-size:12px;color:#607587;margin-top:3px}
-.driver-offer-content{padding:14px 14px 18px;background:#fff}
+.driver-offer-content{padding:14px 14px calc(96px + env(safe-area-inset-bottom));background:#fff}
 .driver-offer-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 2px 9px}.driver-offer-heading h2{font-size:17px;font-weight:700;letter-spacing:0}.driver-offer-heading p{font-size:13px;color:#607180;margin-top:3px}
 .driver-basket-shortcut{position:relative;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#edf4fa;color:#0068ce;flex:none}
 .driver-basket-shortcut>span{position:absolute;right:-2px;top:-2px;min-width:18px;min-height:18px;padding:2px 4px;border-radius:20px;background:#0068ce;color:#fff;font-size:10px;font-weight:700;line-height:14px}
 .driver-home-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:13px;min-width:0}
-.driver-offer-filters{display:flex;gap:4px;min-width:0}.driver-offer-filters button{min-height:39px;padding:8px 10px;border-radius:99px;background:#f2f4f6;color:#586a79;font-size:13px;white-space:nowrap}
+.driver-offer-filters{display:flex;flex-wrap:wrap;gap:4px;min-width:0}.driver-offer-filters button{min-height:39px;padding:8px 10px;border-radius:99px;background:#f2f4f6;color:#586a79;font-size:13px;white-space:nowrap}
 .driver-offer-filters button[aria-pressed=true]{background:#e2f1ff;color:#005fae;font-weight:700}
 .driver-scan-shortcut{display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;padding:7px 2px 7px 8px;background:transparent;color:#0068ce;font-size:13px;font-weight:700;white-space:nowrap}.driver-scan-shortcut svg{width:18px;height:18px}
 .driver-active-trip{display:flex;gap:12px;align-items:center;width:100%;padding:13px 12px;border:1px solid #bcd7f1;background:#eef6ff;border-radius:13px;color:#075fae;text-align:left;margin:0 0 15px}.driver-active-trip>span{flex:1;min-width:0}.driver-active-trip strong{display:block;font-size:14px}.driver-active-trip small{display:block;font-size:12px;line-height:1.4;color:#526b81;margin-top:3px;overflow-wrap:anywhere}.driver-active-trip>svg:last-child{width:17px}
@@ -70,7 +70,35 @@ button,input,select{font-family:inherit}
 .driver-home .offer-top .chip{display:flex;align-items:center;gap:4px;padding:3px 8px;border:0;border-radius:10px;background:#e3f0fb;color:#0068ce;font-size:12px;font-weight:600;text-transform:none;min-height:23px}
 .driver-home .offer-top .chip svg{width:14px;height:14px;stroke-width:1.8}
 .driver-home .offer-body{padding:3px 14px 14px}
+.driver-home .offer-card.spark-offer,.driver-home .offer-card.spark-offer:first-child{border:0;box-shadow:none;border-radius:0;padding:4px 2px 8px;background:transparent}
+.driver-home .spark-just{background:#e7f3ff;border-radius:12px;min-height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 16px;color:#0b4aa2;font-weight:700;font-size:18px}
+.driver-home .spark-timer{width:46px;height:46px;border-radius:50%;border:3px solid #2f6fe4;display:grid;place-items:center;font-size:13px;color:#1d4ed8;background:#fff;font-weight:700}
+.driver-home .spark-payline{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.driver-home .spark-chev{width:34px;height:34px;border:0;background:transparent;font-size:28px;color:#98a2ad;line-height:1}
+.driver-home .spark-includes{background:#f6f7f9;border-radius:14px;padding:12px;margin-top:8px}
+.driver-home .spark-includes-label,.offer-sheet .spark-includes-label{color:#8b95a1;font-size:13px;margin-bottom:8px}
+.driver-home .spark-pillrow,.offer-sheet .spark-pillrow{display:flex;flex-wrap:wrap;gap:8px}
+.driver-home .spark-pill,.offer-sheet .spark-pill{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:7px 10px;font-size:15px;font-weight:650;box-shadow:0 1px 0 #1020280a}
+.driver-home .spark-diamond,.offer-sheet .spark-diamond{color:#128a3e;font-size:14px}
+.driver-home .spark-eligible,.offer-sheet .spark-eligible{display:flex;gap:8px;align-items:center;color:#16324f;font-weight:650;font-size:16px;margin-top:10px}
+.driver-home .offer-grid .spark-offer+.spark-offer{margin-top:18px;padding-top:16px;border-top:8px solid #f3f5f7}
+.driver-home .spark-sep{border:0;border-top:1px solid #e6eaee;margin:12px 0}
+.driver-home .spark-tripstat{font-size:22px;font-weight:760;letter-spacing:-.3px;color:#1d2126}
+.driver-home .spark-loc{display:flex;gap:10px;align-items:flex-start;margin-top:12px;color:#243140;font-size:16px}
+.driver-home .spark-loc small{display:block;color:#4d5b6a;font-size:15px;margin-top:2px;font-weight:500}
+.driver-home .spark-mark{width:28px;height:28px;flex:none}
+.driver-home .spark-person{width:28px;height:28px;border-radius:50%;background:#e8edf2;flex:none}
+.driver-home .spark-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.driver-home .spark-tag{border-radius:8px;padding:7px 10px;font-size:14px;font-weight:650;background:#f3f5f7;color:#4b5563}
+.driver-home .spark-tag.gold{background:#fff;color:#8a6410;box-shadow:inset 0 0 0 1.5px #e2b340}
+.driver-home .spark-actions{display:grid;grid-template-columns:1fr 1.15fr;gap:12px;margin-top:16px}
+.driver-home .spark-reject,.driver-home .spark-accept{border:0;border-radius:999px;min-height:52px;font-size:16px;font-weight:800;letter-spacing:.04em}
+.driver-home .spark-reject{background:#eceff3;color:#7b8794}
+.driver-home .spark-accept{background:#002e73;color:#fff}
+.driver-home .spark-reject:disabled,.driver-home .spark-accept:disabled{opacity:.45}
+.offer-sheet .spark-includes{margin:8px 0 4px}
 .driver-home .offer-card .money{font-size:26px;font-weight:750;letter-spacing:-.6px;line-height:1.15;color:#0a213b}
+.driver-home .spark-offer .money{font-size:48px;letter-spacing:-1px;font-weight:760;color:#1d2126;line-height:1}
 .driver-home .offer-tip{font-size:12px;color:#607180;margin-top:3px;line-height:1.5}
 .driver-home .offer-store{font-size:14px;font-weight:650;line-height:1.4;margin-top:13px}
 .driver-home .offer-facts{gap:8px;margin-top:4px;font-size:12px;line-height:1.4;color:#607180}.driver-home .offer-facts svg{width:14px;height:14px}
@@ -103,7 +131,7 @@ button,input,select{font-family:inherit}
 .trip-flow-view .toast,.receipt-view .toast{bottom:calc(20px + env(safe-area-inset-bottom))}
 .flow-head{background:#0071ce;padding-top:calc(7px + env(safe-area-inset-top))}.flow-head h1{font-size:17px}.flow-body{padding:20px}.flow-body>h2{font-size:22px}.flow-footer{position:sticky;bottom:0;z-index:5;padding:16px 20px calc(17px + env(safe-area-inset-bottom))}.flow-footer .primary{border-radius:999px}
 .earnings-grid{gap:12px}.earning-hero{padding:22px;border-radius:15px}.earning-hero .total{font-size:44px}.earning-parts{justify-content:space-between;gap:12px}.earning-parts strong{font-size:20px}.chart{gap:8px}.completed-row{gap:10px}.chart-col .chart-value{font-size:10px}.receipt-history-button{padding:8px 10px}
-@media(max-width:360px){.driver-offer-content{padding-left:12px;padding-right:12px}.driver-offer-filters{gap:3px}.driver-offer-filters button{padding:8px 8px;font-size:12px}.driver-scan-shortcut{font-size:12px;gap:4px}.driver-home .offer-facts{gap:6px}.toolbar .mobile-logo .logo{font-size:16px}.driver-header-avatar{width:33px;height:33px}.driver-home .offer-card .money{font-size:25px}}
+@media(max-width:360px){.driver-offer-content{padding-left:12px;padding-right:12px}.driver-offer-filters{gap:3px}.driver-offer-filters button{padding:8px 8px;font-size:12px}.driver-scan-shortcut{font-size:12px;gap:4px}.driver-home .offer-facts{gap:6px}.toolbar .mobile-logo .logo{font-size:16px}.driver-header-avatar{width:33px;height:33px}.driver-home .offer-card .money{font-size:25px}.driver-home .spark-offer .money{font-size:40px}}
 @media(prefers-reduced-motion:reduce){.driver-home *, .bottom-nav *, .toolbar *{scroll-behavior:auto;transition:none}}
 @media print{html,body{max-width:none;background:#fff;box-shadow:none}.toolbar,.bottom-nav,.availability-switch{display:none!important}.shell,.workspace{max-width:none;padding:0}.modal-backdrop{position:static;transform:none;width:auto;background:none}.driver-home{display:none}}
 .welcome-view .toolbar,.welcome-view .bottom-nav,.account-view .toolbar,.account-view .bottom-nav{display:none!important}

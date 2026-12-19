@@ -1,0 +1,14 @@
+{
+  "name": "shipt",
+  "short_name": "shipt",
+  "id": "/target.html",
+  "start_url": "/target.html",
+  "scope": "/target.html",
+  "display": "standalone",
+  "background_color": "#0f5852",
+  "theme_color": "#0f5852",
+  "icons": [
+    { "src": "/target-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/target-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

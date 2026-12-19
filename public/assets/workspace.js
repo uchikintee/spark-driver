@@ -32,7 +32,7 @@
         const next = signedIn ? (requested || 'home') : 'welcome';
         return ['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(next) ? next : 'home';
     }
-    let screen = openingScreen(), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', receiptReturn = 'pass', toastTimer, returnFocus, taxEditorCleanup;
+    let screen = openingScreen(), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', receiptReturn = 'pass', toastTimer, offerTimerHandle = 0, returnFocus, taxEditorCleanup;
     if (!['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(screen))
         screen = 'home';
     const save = () => { try {
@@ -104,7 +104,7 @@
         ensureTripShopping(state.active);
         save();
     }
-    const total = o => o.base + (o.tip || 0), steps = ['Accept', 'Pick up', 'Deliver', 'Done'];
+    const total = o => o.base + (o.tip || 0), payShown = o => total(o) + (o.incentive || 0), steps = ['Accept', 'Pick up', 'Deliver', 'Done'];
     function title(k, h, p) { return `<div class="page-title"><div><div class="eyebrow">${k}</div><h1>${h}</h1><p>${p}</p></div><span class="zone-tag">${esc(screen === 'shop' ? (selectedPickupStore()?.city || 'Choose store') : screen === 'receipt' ? receiptLocation(state.retailReceipt) : 'Madison, WI')}</span></div>`; }
     function nav() {
         const items = [['home', 'home', 'Home'], ['trips', 'trips', 'Trips'], ['earnings', 'earnings', 'Earnings'], ['account', 'user', 'Account']], profile = window.DriverAccount?.getProfile?.() || {}, name = String(profile.name || 'Driver'), photo = String(profile.avatar || profile.photo || profile.avatarDataUrl || ''), validPhoto = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photo), initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase();
@@ -134,23 +134,52 @@
     function progress(n) { return `<div class="progress">${steps.map((s, i) => `<span class="${i <= n ? 'done' : ''}"></span>`).join('')}</div><div class="progress-labels">${steps.map(s => `<span>${s}</span>`).join('')}</div>`; }
     function route(o) { return `<div class="route"><div class="stop"><span class="stop-mark">P</span><div><strong>${o.store}</strong><p>${o.type === 'shopping' ? 'Shop in store' : 'Curbside pickup'} · ${o.time}</p></div></div>${o.customers.map((c, i) => `<div class="stop"><span class="stop-mark square">${i + 1}</span><div><strong>${c}</strong><p>Delivery area · ${Math.ceil((o.items + (o.extraItems || []).reduce((n, i) => n + i.qty, 0)) / o.drops)} items</p></div></div>`).join('')}</div>`; }
     function summary(o) { return `<div class="summary"><strong>${o.drops + 1}</strong> stops <span class="dot">·</span><strong>${o.miles}</strong> miles <span class="dot">·</span><strong>${o.mins}</strong> mins</div>`; }
+    function offerIncludes(o) {
+        const pills = [];
+        if (o.tip)
+            pills.push(`<span class="spark-pill"><span class="spark-diamond">◆</span>${money(o.tip)} estimated tip</span>`);
+        if (o.incentive)
+            pills.push(`<span class="spark-pill"><span class="spark-diamond">◆</span>${money(o.incentive)} incentive</span>`);
+        return pills.length ? `<div class="spark-includes"><div class="spark-includes-label">Total includes</div><div class="spark-pillrow">${pills.join('')}</div></div>` : '';
+    }
+    function offerTags(o) {
+        const tags = Array.isArray(o.tags) && o.tags.length ? o.tags : [o.type === 'shopping' ? 'Shopping' : 'Curbside'];
+        return `<div class="spark-tags">${tags.map(tag => `<span class="spark-tag ${/express|shopping|restaurant/i.test(tag) ? 'gold' : ''}">${esc(tag)}</span>`).join('')}</div>`;
+    }
     function offerCard(o) {
-        const lines = Array.isArray(o.orderLines) ? o.orderLines : [], images = lines.filter(item => itemImage(item.image)).slice(0, 4);
         const place = offerPlace(o);
-        return `<article class="card offer-card ref-offer"><div class="ref-offer-kicker">JUST FOR YOU</div><div class="ref-offer-top"><div><strong class="money num">${money(total(o))}</strong><p>Includes expected tip ${money(o.tip || 0)}</p></div><span class="ref-shop-chip">${icon('bag')} Shop</span></div>${place ? `<div class="ref-offer-store">${esc(place)}</div>` : ''}<div class="offer-facts"><span>${o.items} ${o.items === 1 ? 'item' : 'items'}</span><span>${esc(String(o.miles))} mi</span><span>${icon('clock')}${esc(String(o.mins))} min</span><span>${esc(o.time || 'ASAP')}</span></div>${images.length ? `<div class="offer-product-images">${images.map(item => `<span><img src="${esc(itemImage(item.image))}" alt="" referrerpolicy="no-referrer"></span>`).join('')}</div>` : ''}<div class="actions"><button class="secondary" data-detail="${esc(o.id)}">Details</button><button class="primary" data-accept="${esc(o.id)}" ${state.active ? 'disabled' : ''}>Accept</button></div></article>`;
+        const just = o.justForYou === true;
+        const seconds = Number(o.timerSeconds) > 0 ? Number(o.timerSeconds) : 45;
+        const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        const kind = o.type === 'shopping' ? 'Shopping' : 'Curbside pickup';
+        const banner = just ? `<div class="spark-just"><span>Just for you</span><div class="spark-timer" data-offer-timer="${seconds}">${clock}</div></div>` : '';
+        const eligible = o.eligible ? `<div class="spark-eligible"><span class="spark-diamond">◆</span>${esc(o.eligible)}</div>` : '';
+        return `<article class="card offer-card ref-offer spark-offer">${banner}<div class="spark-payline"><strong class="money num">${money(payShown(o))}</strong><button class="spark-chev" type="button" data-detail="${esc(o.id)}" aria-label="Offer details">›</button></div>${offerIncludes(o)}${eligible}<hr class="spark-sep"><div class="spark-tripstat">${o.drops + 1} stops · ${esc(String(o.miles))} miles · ${esc(String(o.mins))} min</div><div class="spark-loc"><img class="spark-mark" src="/icons/spark.svg" alt=""><div><b>${esc(o.time || 'ASAP')} · ${kind}</b>${place ? `<small>${esc(place)}</small>` : ''}</div></div><div class="spark-loc"><span class="spark-person" aria-hidden="true"></span><div>${o.drops} ${o.drops === 1 ? 'drop-off' : 'drop-offs'}</div></div>${offerTags(o)}<div class="actions spark-actions"><button class="spark-reject" type="button" data-reject="${esc(o.id)}" ${state.active ? 'disabled' : ''}>REJECT</button><button class="spark-accept" type="button" data-accept="${esc(o.id)}" ${state.active ? 'disabled' : ''}>ACCEPT</button></div></article>`;
+    }
+    function syncOfferTimers() {
+        clearInterval(offerTimerHandle);
+        if (!document.querySelector('[data-offer-timer]'))
+            return;
+        offerTimerHandle = setInterval(() => {
+            document.querySelectorAll('[data-offer-timer]').forEach(node => {
+                const left = Math.max(0, Number(node.dataset.offerTimer) - 1);
+                node.dataset.offerTimer = String(left);
+                node.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+            });
+        }, 1000);
     }
     function daily() { const rows = state.completed.filter(x => x.day === 0); return { pay: rows.reduce((a, o) => a + total(o), 0), trips: rows.length, tip: rows.reduce((a, o) => a + o.tip, 0) }; }
     function home() {
-        const profile = window.DriverAccount?.getProfile?.() || {}, name = String(profile.name || 'Driver').trim().split(/\s+/)[0] || 'Driver', store = selectedPickupStore(), hour = new Date().getHours(), greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening', list = offers.filter(o => !(o.ipadOnly && sparkOffers.length) && (filter === 'all' || o.type === filter) && (o.sparkOffer || !state.rejected.includes(o.id) && state.active?.id !== o.id && !state.completed.some(c => c.id === o.id) && !state.cancelled.some(c => c.id === o.id))), qty = state.basket.items.reduce((sum, item) => sum + item.qty, 0);
-        const filters = [['all', 'All orders'], ['shopping', 'Shopping']].map(([value, label]) => `<button data-filter="${value}" aria-pressed="${filter === value}">${label}</button>`).join('');
-        $('#screen').innerHTML = `<section class="driver-home ref-home"><div class="driver-hero"><div class="driver-greeting"><p>${greeting}</p><h1>${esc(name)}</h1></div><button class="online-pill ${state.online ? '' : 'off'}" data-action="online" type="button">${state.online ? 'Online' : 'Offline'}</button></div><div class="ref-home-map" aria-hidden="true"><span>${esc(store ? 'Store #' + store.storeId : "What's near")}</span><span>${esc(store?.city || 'Zone')}</span></div><div class="driver-offer-content"><button class="driver-location-strip" data-action="select-pickup-store">${icon('pin')}<span><strong>${esc(store?.name || "What's near")}</strong><small>${store ? 'Store #' + esc(store.storeId) + ' · ' + esc(store.city) + (store.state ? ', ' + esc(store.state) : '') : 'No store selected. Search checks nearby stores and the website.'}</small></span>${icon('chevron')}</button>${state.active ? `<button class="driver-active-trip" data-nav="trips">${icon('trips')}<span><strong>Continue your trip</strong><small>${esc(shownStopName(state.active) || 'Selected store')}</small></span>${icon('chevron')}</button>` : ''}<div class="driver-offer-heading"><div><h2>Pick an offer</h2><p>${list.length ? list.length + ' available' + (store?.city ? ' near ' + esc(store.city) : '') : 'Go online to see offers'}</p></div><button class="driver-basket-shortcut" data-action="start-shopping" aria-label="Open shopping basket${qty ? ', ' + qty + ' items' : ''}">${icon('bag')}${qty ? `<span>${qty}</span>` : ''}</button></div><div class="driver-home-tools"><div class="driver-offer-filters" aria-label="Offer type">${filters}</div><button class="driver-scan-shortcut" data-action="scan-basket">${icon('scan')}Scan cart</button></div><div class="ipad-order-actions"><button class="secondary" data-action="find-basket">Add iPad to basket</button><button class="secondary" data-nav="shop">Open basket</button></div>${list.length || state.online ? (list.length ? `<div class="offer-grid">${list.map(offerCard).join('')}</div>` : `<div class="empty"><h3>No more offers</h3><p>Try another offer type or restore offers you declined.</p><button class="secondary" data-action="restore-offers">Restore offers</button></div>`) : `<div class="empty driver-offline">${icon('parcel')}<h3>You’re offline</h3><p>Go online when you’re ready.<br>Your current trip is still available.</p><button class="primary" data-action="online">Go online</button></div>`}</div></section>`;
+        const profile = window.DriverAccount?.getProfile?.() || {}, name = String(profile.name || 'Driver').trim().split(/\s+/)[0] || 'Driver', store = selectedPickupStore(), hour = new Date().getHours(), greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening', list = offers.filter(o => !(o.ipadOnly && sparkOffers.length) && (filter === 'all' || o.type === filter) && !state.rejected.includes(o.id) && (o.sparkOffer || state.active?.id !== o.id && !state.completed.some(c => c.id === o.id) && !state.cancelled.some(c => c.id === o.id))), qty = state.basket.items.reduce((sum, item) => sum + item.qty, 0);
+        const filters = [['all', 'All orders'], ['shopping', 'Shopping'], ['curbside', 'Curbside']].map(([value, label]) => `<button data-filter="${value}" aria-pressed="${filter === value}">${label}</button>`).join('');
+        $('#screen').innerHTML = `<section class="driver-home ref-home"><div class="driver-hero"><div class="driver-greeting"><p>${greeting}</p><h1>${esc(name)}</h1></div><button class="online-pill ${state.online ? '' : 'off'}" data-action="online" type="button">${state.online ? 'Online' : 'Offline'}</button></div><div class="ref-home-map" aria-hidden="true"><span>${esc(store?.name || "What's near")}</span><span>${esc(store ? 'Store #' + store.storeId + (store.city ? ' · ' + store.city : '') : 'Zone')}</span></div><div class="driver-offer-content"><button class="driver-location-strip" data-action="select-pickup-store">${icon('pin')}<span><strong>${esc(store?.name || "What's near")}</strong><small>${store ? 'Store #' + esc(store.storeId) + ' · ' + esc(store.city) + (store.state ? ', ' + esc(store.state) : '') : 'No store selected. Search checks nearby stores and the website.'}</small></span>${icon('chevron')}</button>${state.active ? `<button class="driver-active-trip" data-nav="trips">${icon('trips')}<span><strong>Continue your trip</strong><small>${esc(shownStopName(state.active) || 'Selected store')}</small></span>${icon('chevron')}</button>` : ''}<div class="driver-offer-heading"><div><h2>Pick an offer</h2><p>${list.length ? list.length + ' available' + (store?.city ? ' near ' + esc(store.city) : '') : 'Go online to see offers'}</p></div><button class="driver-basket-shortcut" data-action="start-shopping" aria-label="Open shopping basket${qty ? ', ' + qty + ' items' : ''}">${icon('bag')}${qty ? `<span>${qty}</span>` : ''}</button></div><div class="driver-home-tools"><div class="driver-offer-filters" aria-label="Offer type">${filters}</div><button class="driver-scan-shortcut" data-action="scan-basket">${icon('scan')}Scan cart</button></div><div class="ipad-order-actions"><button class="secondary" data-action="find-basket">Add iPad to basket</button><button class="secondary" data-nav="shop">Open basket</button></div>${list.length || state.online ? (list.length ? `<div class="offer-grid">${list.map(offerCard).join('')}</div>` : `<div class="empty"><h3>No more offers</h3><p>Try another offer type or restore offers you declined.</p><button class="secondary" data-action="restore-offers">Restore offers</button></div>`) : `<div class="empty driver-offline">${icon('parcel')}<h3>You’re offline</h3><p>Go online when you’re ready.<br>Your current trip is still available.</p><button class="primary" data-action="online">Go online</button></div>`}</div></section>`;
     }
     function details(id) {
         const o = offers.find(item => item.id === id) || state.active;
         if (!o)
             return;
         const store = offerPickup(o), shopping = o.type === 'shopping';
-        modal('Offer details', `<div class="driver-offer-sheet"><div class="eyebrow">${esc(o.tag || 'Your offer')}</div><div class="modal-pay num">${money(total(o))}</div><p class="muted label">Estimated · includes expected tip</p><div class="sheet-stats"><span>${icon(shopping ? 'bag' : 'package')}${shopping ? 'Shopping' : 'Curbside pickup'}</span><span>${esc(o.id)}</span><span>${o.items} ${o.items === 1 ? 'item' : 'items'}</span><span>${o.miles} mi</span><span>${icon('clock')}${o.mins} min</span></div><div class="driver-sheet-store">${icon('pin')}<div><strong>${esc(o.time)} · ${shopping ? 'Shopping' : 'Pickup'}</strong><p>${esc(shopping && store ? store.name : o.store)}</p>${shopping && store ? `<p>${esc(store.address)}</p>` : ''}</div></div>${shopping ? `<div class="trip-store-card"><div class="eyebrow">Shopping location</div><h3>${esc(store?.name || 'Choose a store')}</h3><p>${esc(store?.address || 'Choose a directory store to continue.')}</p><div class="driver-selected-store"><span>${store ? 'Use Store #' + esc(store.storeId) + ' for this trip' : 'No store selected'}</span><button class="text-button" data-action="select-pickup-store">Change</button></div></div><p class="trip-location-note">The chosen store is saved with this trip. Offer pay and distance remain the original estimates.</p>` : ''}<div class="driver-sheet-drop">${icon('package')}<div><strong>${o.drops} ${o.drops === 1 ? 'drop-off' : 'drop-offs'}</strong><p>${o.customers.map(esc).join(' · ')}</p></div></div><details class="driver-pay-details"><summary>Pay breakdown</summary><div class="item-line"><span>Trip pay</span><strong>${money(o.base)}</strong></div><div class="item-line"><span>Expected tip</span><strong>${money(o.tip || 0)}</strong></div></details><div class="actions"><button class="secondary" data-reject="${o.id}" ${state.active ? 'disabled' : ''}>Decline</button><button class="primary" data-confirm="${o.id}" ${shopping ? `data-confirm-store="${esc(store?.storeId || '')}"` : ''} ${state.active || shopping && !store ? 'disabled' : ''}>Accept</button></div><button class="driver-sheet-dismiss" data-action="close">See all offers</button></div>`);
+        modal('Offer details', `<div class="driver-offer-sheet"><div class="eyebrow">${esc(o.tag || 'Your offer')}</div><div class="modal-pay num">${money(payShown(o))}</div>${offerIncludes(o)}<p class="muted label">Estimated trip earnings</p><div class="sheet-stats"><span>${icon(shopping ? 'bag' : 'package')}${shopping ? 'Shopping' : 'Curbside pickup'}</span><span>${esc(o.id)}</span><span>${o.items} ${o.items === 1 ? 'item' : 'items'}</span><span>${o.miles} mi</span><span>${icon('clock')}${o.mins} min</span></div><div class="driver-sheet-store">${icon('pin')}<div><strong>${esc(o.time)} · ${shopping ? 'Shopping' : 'Pickup'}</strong><p>${esc(shopping && store ? store.name : o.store)}</p>${shopping && store ? `<p>${esc(store.address)}</p>` : ''}</div></div>${shopping ? `<div class="trip-store-card"><div class="eyebrow">Shopping location</div><h3>${esc(store?.name || 'Choose a store')}</h3><p>${esc(store?.address || 'Choose a directory store to continue.')}</p><div class="driver-selected-store"><span>${store ? 'Use Store #' + esc(store.storeId) + ' for this trip' : 'No store selected'}</span><button class="text-button" data-action="select-pickup-store">Change</button></div></div><p class="trip-location-note">The chosen store is saved with this trip. Offer pay and distance remain the original estimates.</p>` : ''}<div class="driver-sheet-drop">${icon('package')}<div><strong>${o.drops} ${o.drops === 1 ? 'drop-off' : 'drop-offs'}</strong><p>${o.customers.map(esc).join(' · ')}</p></div></div><details class="driver-pay-details"><summary>Pay breakdown</summary><div class="item-line"><span>Trip pay</span><strong>${money(o.base)}</strong></div><div class="item-line"><span>Expected tip</span><strong>${money(o.tip || 0)}</strong></div>${o.incentive ? `<div class="item-line"><span>Incentive</span><strong>${money(o.incentive)}</strong></div>` : ''}${o.eligible ? `<p class="spark-eligible"><span class="spark-diamond">◆</span>${esc(o.eligible)}</p>` : ''}</details><div class="actions"><button class="secondary" data-reject="${o.id}" ${state.active ? 'disabled' : ''}>Decline</button><button class="primary" data-confirm="${o.id}" ${shopping ? `data-confirm-store="${esc(store?.storeId || '')}"` : ''} ${state.active || shopping && !store ? 'disabled' : ''}>Accept</button></div><button class="driver-sheet-dismiss" data-action="close">See all offers</button></div>`);
         $('#modal-wrap').classList.add('offer-sheet');
     }
     function accept(id) { const o = offers.find(x => x.id === id); if (!o || state.active || !o.sparkOffer && state.completed.some(x => x.id === id))
@@ -197,7 +226,7 @@
         enhanceInteractions();
         return;
     } let content = tripTab === 'active' ? activeTrip() : tripTab === 'completed' ? receiptRows(state.completed.slice().reverse()) : state.cancelled.length ? `<div class="card">${state.cancelled.map(o => `<div class="completed-row"><div class="copy"><strong>${o.store}</strong><small>${o.id} · Cancelled by driver</small></div><span class="status">Cancelled</span></div>`).join('')}</div>` : `<div class="empty">${icon('shield')}<h3>No cancelled trips.</h3><p>Cancelled trips stay here for a clear history.</p></div>`; $('#screen').innerHTML = title('Your delivery day', 'Trips', 'One clear next step, all the way to done.') + `<div class="tabs" role="tablist" aria-label="Trip status">${[['active', 'In progress', state.active ? 1 : 0], ['completed', 'Completed', state.completed.length], ['cancelled', 'Cancelled', state.cancelled.length]].map(([s, l, n]) => `<button class="tab" role="tab" aria-selected="${tripTab === s}" data-tab="${s}">${l} <small>${n}</small></button>`).join('')}</div><div class="layout"><div class="trip-stack">${content}</div><aside class="rail"><div class="card"><h3>The delivery journey</h3><div style="margin-top:22px">${[['1', 'Start your trip', 'Review the offer and head to pickup.'], ['2', 'Verify the order', 'Check in and scan the correct labels.'], ['3', 'Make every drop-off', 'Follow notes and confirm the handoff.'], ['4', 'See your earnings', 'The trip is recorded once, with clear pay.']].map(([n, t, s]) => `<div class="milestone"><span>${n}</span><div><strong>${t}</strong><small>${s}</small></div></div>`).join('')}</div></div><div class="card"><h3>Need a hand?</h3><p class="muted label" style="margin:9px 0 16px">Review an issue and find help with your trip.</p><button class="secondary full" data-action="trip-help">Driver support</button></div></aside></div>`; enhanceInteractions(); }
-    function earnings() { const rows = state.completed.filter(o => period === 'week' || o.day === 0), base = rows.reduce((s, o) => s + o.base, 0), tips = rows.reduce((s, o) => s + o.tip, 0), paid = rows.filter(o => o.paid).reduce((s, o) => s + total(o), 0), vals = [6, 5, 4, 3, 2, 1, 0].map(d => state.completed.filter(o => o.day === d).reduce((s, o) => s + total(o), 0)), max = Math.max(...vals, 1); $('#screen').innerHTML = title('Every trip counts', 'Earnings', 'Your effort, clearly accounted for.') + `<div class="filters" aria-label="Earnings period">${[['today', 'Today'], ['week', 'This week']].map(([s, l]) => `<button class="filter" data-period="${s}" aria-pressed="${period === s}">${l}</button>`).join('')}</div><div class="earnings-grid"><div class="earning-hero"><div class="eyebrow">Total earnings · ${period === 'week' ? 'This week' : 'Today'}</div><div class="total num">${money(base + tips)}</div><div class="earning-parts"><div><span>Trip pay</span><strong class="num">${money(base)}</strong></div><div><span>Confirmed tips</span><strong class="num">${money(tips)}</strong></div><div><span>Trips</span><strong>${rows.length}</strong></div></div></div><div class="card payout"><div class="eyebrow muted">Pending earnings</div><div class="money num">${money(base + tips - paid)}</div><p>Completed trips awaiting settlement.</p><div class="item-line" style="margin-top:14px"><span>Already paid</span><strong class="num">${money(paid)}</strong></div><button class="text-button" style="align-self:start;padding-left:0" data-action="payout">How payouts work</button></div></div><div class="card chart-wrap"><div class="list-head"><h2>Your week at a glance</h2><span>Trip pay + tips</span></div><div class="chart" role="img" aria-label="Daily earnings: ${vals.map(money).join(', ')}">${vals.map((v, i) => `<div class="chart-col"><div class="chart-value num">${money(v)}</div><div class="chart-bar" style="height:${Math.max(5, 110 * v / max)}px"></div><span>${['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Today'][i]}</span></div>`).join('')}</div></div><div class="list-head"><h2>Trip history</h2><span>${rows.length} completed</span></div>${receiptRows(rows.slice().reverse())}<p class="demo-note" style="margin-top:16px">Trip pay and tips are shown separately. Pending amounts have not been paid out.</p>`; }
+    function earnings() { const rows = state.completed.filter(o => period === 'week' || o.day === 0), base = rows.reduce((s, o) => s + o.base, 0), tips = rows.reduce((s, o) => s + o.tip, 0), incentives = rows.reduce((s, o) => s + (o.incentive || 0), 0), paid = rows.filter(o => o.paid).reduce((s, o) => s + total(o) + (o.incentive || 0), 0), vals = [6, 5, 4, 3, 2, 1, 0].map(d => state.completed.filter(o => o.day === d).reduce((s, o) => s + total(o) + (o.incentive || 0), 0)), max = Math.max(...vals, 1); $('#screen').innerHTML = title('Every trip counts', 'Earnings', 'Your effort, clearly accounted for.') + `<div class="filters" aria-label="Earnings period">${[['today', 'Today'], ['week', 'This week']].map(([s, l]) => `<button class="filter" data-period="${s}" aria-pressed="${period === s}">${l}</button>`).join('')}</div><div class="earnings-grid"><div class="earning-hero"><div class="eyebrow">Total earnings · ${period === 'week' ? 'This week' : 'Today'}</div><div class="total num">${money(base + tips + incentives)}</div><div class="earning-parts"><div><span>Trip pay</span><strong class="num">${money(base)}</strong></div><div><span>Confirmed tips</span><strong class="num">${money(tips)}</strong></div>${incentives ? `<div><span>Incentives</span><strong class="num">${money(incentives)}</strong></div>` : ''}<div><span>Trips</span><strong>${rows.length}</strong></div></div></div><div class="card payout"><div class="eyebrow muted">Pending earnings</div><div class="money num">${money(base + tips + incentives - paid)}</div><p>Completed trips awaiting settlement.</p><div class="item-line" style="margin-top:14px"><span>Already paid</span><strong class="num">${money(paid)}</strong></div><button class="text-button" style="align-self:start;padding-left:0" data-action="payout">How payouts work</button></div></div><div class="card chart-wrap"><div class="list-head"><h2>Your week at a glance</h2><span>Trip pay + tips</span></div><div class="chart" role="img" aria-label="Daily earnings: ${vals.map(money).join(', ')}">${vals.map((v, i) => `<div class="chart-col"><div class="chart-value num">${money(v)}</div><div class="chart-bar" style="height:${Math.max(5, 110 * v / max)}px"></div><span>${['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Today'][i]}</span></div>`).join('')}</div></div><div class="list-head"><h2>Trip history</h2><span>${rows.length} completed</span></div>${receiptRows(rows.slice().reverse())}<p class="demo-note" style="margin-top:16px">Trip pay and tips are shown separately. Pending amounts have not been paid out.</p>`; }
     function notifications() { let items = [...state.notices, { title: 'Your zone is ready', text: 'Choose a store to get started.', when: 'Today' }, { title: 'Try a shopping offer', text: 'Shopping trips include item scanning and checkout before delivery.', when: 'Today' }, { title: 'Welcome to your workspace', text: 'Manage offers, pickups, deliveries and earnings in one place.', when: 'Getting started' }]; $('#screen').innerHTML = title('Stay in the loop', 'Notifications', 'Trip updates and useful reminders.') + `<div class="card" style="max-width:850px">${items.map((o, i) => `<div class="notice"><span class="notice-icon">${icon(i ? 'bell' : 'check')}</span><div><h3>${esc(o.title)}</h3><p>${esc(o.text)}</p><small>${esc(o.when)}</small></div></div>`).join('')}</div>`; }
     function welcome() { if (window.DriverAccount?.renderWelcome)
         return window.DriverAccount.renderWelcome($('#screen')); $('#screen').innerHTML = '<section class="driver-welcome"><h1>Driver workspace</h1><a href="/?screen=home">Continue</a></section>'; }
@@ -413,12 +442,14 @@
     function receiptSavedTotals(receipt) { const shown = receiptShownMoney(receipt), explicit = receipt.totalBasis === 'items-and-estimated-tax-excludes-unquoted-fulfillment'; const taxKnown = shown ? shown.taxKnown : Number.isSafeInteger(receipt.tax); const subtotal = shown ? shown.subtotal : receipt.subtotal; const tax = shown && shown.taxKnown ? shown.tax : receipt.tax; const total = shown ? shown.total : receipt.total; const totalLabel = taxKnown ? (explicit || !Number.isSafeInteger(receipt.total) ? 'Items + estimated tax' : 'Total') : 'Item total'; return `<div class="receipt-saved-totals"><div><span>Item subtotal</span><strong>${savedReceiptAmount(subtotal)}</strong></div><div><span>Estimated sales tax</span><strong>${taxKnown ? savedReceiptAmount(tax) : 'Not included'}</strong></div><div><span>Shipping / delivery fees</span><strong>Not quoted</strong></div><div class="receipt-total-row"><strong>${totalLabel}</strong><strong>${savedReceiptAmount(total)}</strong></div>${taxKnown ? '<p class="receipt-fee-note">Estimated at 7% for every store. Shipping and fees are not included.</p>' : ''}</div>`; }
     function receiptSummaryItems(receipt) { const lines = Array.isArray(receipt.lines) ? receipt.lines : []; return lines.length ? `<div class="receipt-summary-items">${lines.map(item => `<div class="receipt-summary-item"><span class="product-image">${itemImage(item.image) ? `<img src="${esc(itemImage(item.image))}" alt="${esc(item.name)}" loading="lazy" referrerpolicy="no-referrer">` : icon('bag')}</span><span class="copy"><strong>${esc(item.name || 'Item')}</strong>${item.size ? `<small>${esc(item.size)}</small>` : ''}<small>Qty ${esc(item.qty)} · ${savedReceiptAmount(item.price)} each</small>${item.code ? `<small>${esc(productCodeLabel(item.code))}</small>` : ''}${Array.isArray(item.serials) && item.serials.length ? `<small>Recorded serials: ${item.serials.map(esc).join(', ')}</small>` : ''}${productSource(item)}</span><strong>${savedReceiptAmount(lineAmount(item))}</strong></div>`).join('')}</div>` : '<p class="tax-basis-note">Item details were not recorded with this order.</p>'; }
     function exitPassWhen(receipt) {
-        const time = Date.parse(receipt?.createdAt || '');
-        if (!Number.isFinite(time))
+        const stamp = Date.parse(receipt?.createdAt || '');
+        if (!Number.isFinite(stamp))
             return { clock: 'Date unavailable', day: '' };
-        const zone = savedOrderTimeZone(receipt), date = new Date(time);
+        const zone = savedOrderTimeZone(receipt), date = new Date(stamp);
+        const weekday = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(date);
+        const clockTime = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(date);
         return {
-            clock: new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long', hour: 'numeric', minute: '2-digit' }).format(date),
+            clock: weekday + ', ' + clockTime,
             day: new Intl.DateTimeFormat('en-US', { timeZone: zone, month: 'short', day: 'numeric' }).format(date).replace(/(\w+)\s/, '$1. ')
         };
     }
@@ -499,7 +530,7 @@
       <div class="spark-exit-top"><em>Exit Pass</em><div class="spark-exit-chip" data-payment-status="${esc(payment.code)}">${esc(payment.label)}</div></div>
       <div class="spark-exit-when"><div><strong>${esc(when.clock)}</strong><span>${esc(when.day)}</span></div><b>${esc(count)}</b></div>
       <p class="spark-exit-driver">Driver<strong>${esc(driver)}</strong></p>
-      <div class="spark-exit-box"><div class="spark-exit-people"><div><small>Customer</small><strong>${esc(customer)}</strong></div><div><small>Total</small><strong>${savedReceiptAmount(receiptShownMoney(receipt)?.total ?? receipt.total)}</strong></div></div>${exitBarcode(receipt)}</div>
+      <div class="spark-exit-box"><div class="spark-exit-people"><div><small>Customer</small><strong>${esc(customer)}</strong></div><div class="spark-exit-total"><small>Total</small><strong>${savedReceiptAmount(receiptShownMoney(receipt)?.total ?? receipt.total)}</strong></div></div>${exitBarcode(receipt)}</div>
       <button type="button" class="spark-exit-summary" data-action="view-order-summary">View order summary</button>
     </article>
     <div class="spark-exit-note"><span aria-hidden="true">${icon('shield')}</span><p><strong>Anti-theft devices:</strong> If an item has a security device, an associate can remove it before bagging.</p></div>
@@ -697,9 +728,9 @@
     function clubText(value) { return /sam'?s\s*club/i.test(String(value || '')); }
     function clubStore(store) { if (!store || typeof store !== 'object')
         return false; return clubText(store.name) || clubText(store.retailer) || clubText(store.address) || (String(store.storeId || store.id || '') === '8255' && /melbourne/i.test(String(store.city || '') + String(store.address || ''))); }
-    function offerPlace(o) { if (o?.type !== 'shopping')
-        return clubText(o?.sparkPlace) || clubText(o?.store) ? '' : (o?.sparkPlace || o?.store || ''); const store = selectedPickupStore(); if (!store || clubStore(store))
-        return ''; return (store.name || 'Store') + ' #' + store.storeId + (store.city ? ' · ' + store.city : ''); }
+    function offerPlace(o) { const named = clubText(o?.sparkPlace) || clubText(o?.store) ? '' : (o?.sparkPlace || o?.store || ''); if (o?.type !== 'shopping' && named)
+        return named; const store = selectedPickupStore(); if (!store || clubStore(store))
+        return named; return (store.name || 'Store') + ' #' + store.storeId + (store.city ? ' · ' + store.city : ''); }
     function replaceClubStop(order) { if (!order)
         return false; const hit = clubStore(order.storeSnapshot) || clubText(order.store) || clubText(order.zone) || clubText(order.sparkPlace) || clubText(order.tag) || clubText(order.originalStore); if (!hit)
         return false; const picked = selectedPickupStore(); if (picked && !clubStore(picked)) {
@@ -1174,7 +1205,59 @@
             $('#google-setup-status').textContent = body.google === 'ready' ? 'Google Sign-In is configured. Your vehicle, zone, and photo stay in the local profile.' : 'Google Sign-In is not connected. Your name, photo, vehicle, and zone stay on this phone.';
         }).catch(() => { $('#catalog-key-status').textContent = 'The server setup status could not be loaded.'; });
     }
-    function render() { window.DriverAccount?.unmount?.(); document.body.classList.toggle('shopping-view', screen === 'shop'); document.body.classList.toggle('welcome-view', screen === 'welcome'); document.body.classList.toggle('account-view', screen === 'account'); document.body.classList.toggle('setup-view', screen === 'setup'); document.body.classList.toggle('trip-flow-view', screen === 'trips' && tripTab === 'active' && !!state.active && ['driving', 'shopping', 'checkout'].includes(state.active.stage)); document.body.classList.toggle('receipt-view', screen === 'receipt' && !!state.retailReceipt); nav(); ({ home, trips, earnings, notifications, account, welcome, setup: privateSetup, shop: shopping, receipt: retailReceiptPage })[screen](); enhanceInteractions(); }
+    function fitExitCardShape() {
+        const card = document.querySelector('.spark-exit-card');
+        if (!card)
+            return;
+        const img = fitExitCardShape.img || (fitExitCardShape.img = new Image());
+        const paint = () => {
+            const width = card.clientWidth, height = card.clientHeight;
+            if (!width || !height || !img.naturalWidth)
+                return;
+            const notchStart = 228, notchEnd = 266, bottomSlice = 56, straightY = 160;
+            const scale = width / img.naturalWidth;
+            const topHeight = notchStart * scale, notchHeight = (notchEnd - notchStart) * scale, bottomHeight = bottomSlice * scale;
+            if (height <= topHeight + notchHeight + bottomHeight)
+                return;
+            const cardBox = card.getBoundingClientRect();
+            const when = card.querySelector('.spark-exit-when');
+            const driver = card.querySelector('.spark-exit-driver');
+            let notchTop = topHeight;
+            if (when && driver) {
+                const gapTop = when.getBoundingClientRect().bottom - cardBox.top;
+                const gapBottom = driver.getBoundingClientRect().top - cardBox.top;
+                notchTop = (gapTop + gapBottom) / 2 - notchHeight / 2;
+            }
+            notchTop = Math.max(topHeight, Math.min(notchTop, height - bottomHeight - notchHeight - 12));
+            const ratio = Math.min(window.devicePixelRatio || 1, 3);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(width * ratio);
+            canvas.height = Math.round(height * ratio);
+            const ctx = canvas.getContext('2d');
+            ctx.scale(ratio, ratio);
+            ctx.drawImage(img, 0, 0, img.naturalWidth, notchStart, 0, 0, width, topHeight);
+            if (notchTop > topHeight)
+                ctx.drawImage(img, 0, straightY, img.naturalWidth, 8, 0, topHeight, width, notchTop - topHeight);
+            ctx.drawImage(img, 0, notchStart, img.naturalWidth, notchEnd - notchStart, 0, notchTop, width, notchHeight);
+            const middleTop = notchTop + notchHeight, middleBottom = height - bottomHeight;
+            ctx.drawImage(img, 0, notchEnd, img.naturalWidth, img.naturalHeight - notchEnd - bottomSlice, 0, middleTop, width, middleBottom - middleTop);
+            ctx.drawImage(img, 0, img.naturalHeight - bottomSlice, img.naturalWidth, bottomSlice, 0, middleBottom, width, bottomHeight);
+            const mask = `url("${canvas.toDataURL('image/png')}")`;
+            card.style.webkitMaskImage = mask;
+            card.style.maskImage = mask;
+            card.style.webkitMaskSize = '100% 100%';
+            card.style.maskSize = '100% 100%';
+            card.style.webkitMaskRepeat = 'no-repeat';
+            card.style.maskRepeat = 'no-repeat';
+        };
+        if (img.complete && img.naturalWidth)
+            paint();
+        else {
+            img.onload = paint;
+            img.src = '/assets/exit-card-shape.png?v=panels';
+        }
+    }
+    function render() { window.DriverAccount?.unmount?.(); document.body.classList.toggle('shopping-view', screen === 'shop'); document.body.classList.toggle('welcome-view', screen === 'welcome'); document.body.classList.toggle('account-view', screen === 'account'); document.body.classList.toggle('setup-view', screen === 'setup'); document.body.classList.toggle('trip-flow-view', screen === 'trips' && tripTab === 'active' && !!state.active && ['driving', 'shopping', 'checkout'].includes(state.active.stage)); document.body.classList.toggle('receipt-view', screen === 'receipt' && !!state.retailReceipt); nav(); ({ home, trips, earnings, notifications, account, welcome, setup: privateSetup, shop: shopping, receipt: retailReceiptPage })[screen](); syncOfferTimers(); enhanceInteractions(); fitExitCardShape(); }
     function enhanceInteractions() {
         if (!window.DriverGestures)
             return;
@@ -1231,7 +1314,7 @@
         record = null;
     } const view = window.OrderStatus?.present?.(record) || { paymentLabel: 'Not confirmed', exitLabel: null, detail: 'Payment and exit status are not confirmed.' }; region.innerHTML = window.OrderStatus?.markup?.(view) || `<p>${esc(view.paymentLabel)}</p>`; }
     function receipt(id) { const o = state.completed.find(x => x.id === id); if (!o)
-        return; modal('Trip earnings', `<div class="status green" style="display:inline-block;margin-bottom:16px">Completed · ${o.paid ? 'Paid earnings' : 'Pending earnings'}</div><div class="modal-pay num">${money(total(o))}</div><p class="muted label" style="margin:8px 0 20px">${o.id} · ${o.store}</p><div class="item-line"><span>Trip pay</span><strong>${money(o.base)}</strong></div><div class="item-line"><span>Confirmed tips</span><strong>${money(o.tip)}</strong></div><div class="item-line"><span>Total earned</span><strong>${money(total(o))}</strong></div><div class="info">Driver trip earnings. Pending amounts have not been paid out.</div><button class="primary full" data-action="close">Done</button>`); }
+        return; modal('Trip earnings', `<div class="status green" style="display:inline-block;margin-bottom:16px">Completed · ${o.paid ? 'Paid earnings' : 'Pending earnings'}</div><div class="modal-pay num">${money(total(o) + (o.incentive || 0))}</div><p class="muted label" style="margin:8px 0 20px">${o.id} · ${o.store}</p><div class="item-line"><span>Trip pay</span><strong>${money(o.base)}</strong></div><div class="item-line"><span>Confirmed tips</span><strong>${money(o.tip)}</strong></div>${o.incentive ? `<div class="item-line"><span>Incentive</span><strong>${money(o.incentive)}</strong></div>` : ''}<div class="item-line"><span>Total earned</span><strong>${money(total(o) + (o.incentive || 0))}</strong></div><div class="info">Driver trip earnings. Pending amounts have not been paid out.</div><button class="primary full" data-action="close">Done</button>`); }
     function action(a) {
         const o = state.active;
         if (a === 'browse-trip') {
@@ -1485,17 +1568,17 @@
                 trips();
                 return toast('Drop-off recorded. Continue to the next stop.');
             }
-            modal('Complete this trip?', `<div class="modal-pay num">${money(o.base)}</div><p class="muted label">Base pay will be added to pending earnings.</p><div class="info">${o.drops === 1 ? 'Your drop-off is complete.' : 'All ' + o.drops + ' drop-offs are complete.'} Estimated tips are not automatically credited.</div><div class="actions"><button class="secondary" data-action="close">Review trip</button><button class="primary" data-action="finish">Complete trip</button></div>`);
+            modal('Complete this trip?', `<div class="modal-pay num">${money(o.base + (o.incentive || 0))}</div><p class="muted label">${o.incentive ? 'Trip pay and incentive' : 'Base pay'} will be added to pending earnings.</p><div class="info">${o.drops === 1 ? 'Your drop-off is complete.' : 'All ' + o.drops + ' drop-offs are complete.'} Estimated tips are not automatically credited.</div><div class="actions"><button class="secondary" data-action="close">Review trip</button><button class="primary" data-action="finish">Complete trip</button></div>`);
             return;
         }
         if (a === 'complete-trip' && o) {
-            modal('Complete this trip?', `<div class="modal-pay num">${money(o.base)}</div><p class="muted label">Base pay will be added to pending earnings.</p><div class="info">This closes the trip from whatever step you are on. Estimated tips are not automatically credited.</div><div class="actions"><button class="secondary" data-action="close">Review trip</button><button class="primary" data-action="finish">Complete trip</button></div>`);
+            modal('Complete this trip?', `<div class="modal-pay num">${money(o.base + (o.incentive || 0))}</div><p class="muted label">${o.incentive ? 'Trip pay and incentive' : 'Base pay'} will be added to pending earnings.</p><div class="info">This closes the trip from whatever step you are on. Estimated tips are not automatically credited.</div><div class="actions"><button class="secondary" data-action="close">Review trip</button><button class="primary" data-action="finish">Complete trip</button></div>`);
             return;
         }
         if (a === 'finish' && o) {
             if (!state.completed.some(x => x.id === o.id))
-                state.completed.push({ id: o.id, base: o.base, tip: 0, day: 0, store: o.store, paid: false });
-            state.notices.unshift({ title: 'Trip complete', text: `${o.id}: ${money(o.base)} added to pending earnings.`, when: 'Just now' });
+                state.completed.push({ id: o.id, base: o.base, tip: 0, incentive: o.incentive || 0, day: 0, store: o.store, paid: false });
+            state.notices.unshift({ title: 'Trip complete', text: `${o.id}: ${money(o.base + (o.incentive || 0))} added to pending earnings.`, when: 'Just now' });
             state.active = null;
             save();
             close();
@@ -1734,6 +1817,7 @@
     window.visualViewport?.addEventListener?.('resize', syncKeyboardInset);
     window.visualViewport?.addEventListener?.('scroll', syncKeyboardInset);
     window.DriverAccount?.init?.();
+    window.addEventListener('resize', fitExitCardShape);
     window.addEventListener('popstate', () => { screen = openingScreen(); render(); });
     render();
     if (window.OrderSync?.ready?.())

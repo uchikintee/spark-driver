@@ -1,4 +1,4 @@
-/* One shopping offer. The store comes from the location the driver picks. */
+/* Shopping and curbside examples. The store name comes from the location the driver picks. */
 window.SparkOffers = [{
   id: "SC-66251",
   ticket: "782214439",
@@ -6,6 +6,11 @@ window.SparkOffers = [{
   sparkOffer: true,
   base: 7480,
   tip: 2000,
+  incentive: 400,
+  eligible: "Eligible for multi-trip incentive",
+  justForYou: true,
+  timerSeconds: 45,
+  tags: ["Shopping"],
   miles: 20.1,
   mins: 38,
   drops: 1,
@@ -56,4 +61,21 @@ window.SparkOffers = [{
       requiresSerial: true
     }
   ]
+}, {
+  id: "SC-44108",
+  type: "curbside",
+  sparkOffer: true,
+  base: 2000,
+  tip: 400,
+  incentive: 400,
+  miles: 4.5,
+  mins: 35,
+  drops: 1,
+  items: 8,
+  store: "",
+  zone: "",
+  time: "ASAP",
+  tag: "Curbside pickup",
+  tags: ["Customer pickup"],
+  customers: ["Alex R."]
 }];
