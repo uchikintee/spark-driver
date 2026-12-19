@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sale</title>
+  <style>
+    body { font: 16px/1.4 sans-serif; margin: 32px; padding-bottom: 24px; max-width: 40rem; color: #111; background: #fff; }
+    h1 { font-size: 1.4rem; font-weight: 650; margin: 0 0 0.25rem; }
+    p.note { margin: 0 0 1rem; color: #333; }
+    label { display: block; margin-top: 0.9rem; font-weight: 600; }
+    input { display: block; width: 100%; box-sizing: border-box; margin-top: 0.3rem; padding: 0.45rem 0.55rem; font: inherit; border: 1px solid #222; background: #fff; }
+    input[readonly] { background: #f4f4f4; }
+    button { margin-top: 1.1rem; font: inherit; padding: 0.45rem 0.9rem; }
+    #message { min-height: 1.4rem; margin: 1rem 0 0; }
+    #barcode { margin-top: 1.25rem; }
+    #barcode img { display: block; width: 100%; height: auto; }
+    #payload { margin: 0.6rem 0 0; white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <h1>Sale</h1>
+  <p class="note">Amount is the number of cents.</p>
+  <form id="sign-in">
+    <label for="store-id">Store id</label>
+    <input id="store-id" name="storeId" autocomplete="off" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <label for="terminal-id">Terminal</label>
+    <input id="terminal-id" name="terminalId" value="term-1" autocomplete="off" required>
+    <button id="sign-in-button" type="submit">Sign in</button>
+  </form>
+  <form id="sale" hidden>
+    <label for="payee-name">Payee name</label>
+    <input id="payee-name" name="payeeName" autocomplete="off">
+    <label for="amount">Amount</label>
+    <input id="amount" name="amount" inputmode="numeric" autocomplete="off">
+    <label for="store">Store</label>
+    <input id="store" name="store" readonly>
+    <label for="serial">Serial</label>
+    <input id="serial" name="serial" readonly>
+    <button id="sell-button" type="submit">Sell</button>
+  </form>
+  <p id="message" role="status"></p>
+  <div id="barcode" hidden>
+    <img id="barcode-image" alt="Test barcode">
+    <p id="payload"></p>
+  </div>
+  <script>
+    const signInForm = document.querySelector('#sign-in');
+    const saleForm = document.querySelector('#sale');
+    const message = document.querySelector('#message');
+    const payeeInput = document.querySelector('#payee-name');
+    const amountInput = document.querySelector('#amount');
+    const storeInput = document.querySelector('#store');
+    const serialInput = document.querySelector('#serial');
+    let session = null;
+
+    function show(text) {
+      message.textContent = text;
+    }
+
+    async function request(path, options) {
+      const response = await fetch(path, options);
+      const json = await response.json();
+      return { status: response.status, json };
+    }
+
+    function storeHeaders() {
+      return { authorization: 'Bearer ' + session.token };
+    }
+
+    signInForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      show('');
+      const result = await request('/v1/sessions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          storeId: signInForm.storeId.value.trim(),
+          password: signInForm.password.value,
+          terminalId: signInForm.terminalId.value.trim(),
+        }),
+      });
+      if (result.status !== 200) {
+        show(result.json.message || 'Login failed');
+        return;
+      }
+      session = {
+        token: result.json.token,
+        storeId: result.json.storeId,
+        terminalId: result.json.terminalId,
+      };
+      const account = await request('/v1/account', { headers: storeHeaders() });
+      if (account.status !== 200) {
+        session = null;
+        show(account.json.message || 'Login failed');
+        return;
+      }
+      session.name = account.json.name;
+      payeeInput.value = '';
+      amountInput.value = '';
+      storeInput.value = '';
+      serialInput.value = '';
+      signInForm.hidden = true;
+      saleForm.hidden = false;
+    });
+
+    saleForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      show('');
+      document.querySelector('#barcode').hidden = true;
+      const payeeName = payeeInput.value.trim();
+      const amount = Number(amountInput.value);
+      if (!payeeName || !Number.isInteger(amount) || amount < 1) {
+        show('Payee name and amount are required');
+        return;
+      }
+      storeInput.value = session.name;
+      const next = await request('/v1/unsold-serial', { headers: storeHeaders() });
+      if (next.status !== 200) {
+        show(next.json.message || 'No unsold serial is available');
+        return;
+      }
+      serialInput.value = next.json.serial;
+      const sale = await request('/v1/sales', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...storeHeaders() },
+        body: JSON.stringify({
+          storeId: session.storeId,
+          terminalId: session.terminalId,
+          serial: next.json.serial,
+          amount,
+          payeeName,
+        }),
+      });
+      if (!sale.json.accepted) {
+        show(sale.json.message || 'Sale was not accepted');
+        return;
+      }
+      const barcode = await request('/v1/test-barcodes', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...storeHeaders() },
+        body: JSON.stringify({
+          storeId: session.storeId,
+          terminalId: session.terminalId,
+          serial: next.json.serial,
+          amount,
+        }),
+      });
+      if (barcode.json.decision !== 'pay' || typeof barcode.json.pngBase64 !== 'string') {
+        show(barcode.json.message || 'Barcode was not written');
+        return;
+      }
+      document.querySelector('#barcode-image').src = 'data:image/png;base64,' + barcode.json.pngBase64;
+      document.querySelector('#payload').textContent = [
+        barcode.json.serial,
+        barcode.json.amount + ' cents',
+        barcode.json.storeId,
+        barcode.json.routing,
+        barcode.json.account,
+      ].join('\n');
+      document.querySelector('#barcode').hidden = false;
+      show('Sold');
+    });
+  </script>
+</body>
+</html>
