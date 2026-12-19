@@ -10,6 +10,7 @@ import { TEST_ACCOUNT, TEST_ROUTING } from '../lib/labels.mjs';
 
 const ROUTING = 'CG-ROUTING';
 const ACCOUNT = 'CG-ACCOUNT';
+const ISSUER = { routing: ROUTING, account: ACCOUNT };
 const COMPANY = 'test-company-token-0123456789';
 
 function clock() {
@@ -18,7 +19,7 @@ function clock() {
 }
 
 async function boot() {
-  const ledger = createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
   const running = await startServer({ ledger, companyToken: COMPANY });
   async function api(method, path, { token, body } = {}) {
     const response = await fetch(running.url + path, {
@@ -96,8 +97,8 @@ test('positive pay lists a sold unpaid serial and omits paid or stopped', async 
   assert.match(csv.contentType, /^text\/csv/);
   assert.deepEqual(csv.text.trimEnd().split('\n'), [
     'routing,account,serial,amount_cents,sold_date',
-    `${TEST_ROUTING},${TEST_ACCOUNT},${unpaid},2500,${unpaidSale.json.soldAt}`,
-    `${TEST_ROUTING},${TEST_ACCOUNT},${openPay},2600,${openSale.json.soldAt}`,
+    `${ROUTING},${ACCOUNT},${unpaid},2500,${unpaidSale.json.soldAt}`,
+    `${ROUTING},${ACCOUNT},${openPay},2600,${openSale.json.soldAt}`,
   ]);
   assert.equal(csv.text.includes(paid), false);
   assert.equal(csv.text.includes(stopped), false);
@@ -107,14 +108,14 @@ test('positive pay lists a sold unpaid serial and omits paid or stopped', async 
   assert.equal(still.json.paid, false);
 });
 
-test('positive pay refuses an account number and does not store the test labels', () => {
+test('positive pay refuses an account number and does not store the test labels', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const file = join(dir, 'ledger.json');
-  const ledger = createLedger({ routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 });
-  const store = ledger.company.createStore({ name: 'North' });
-  const created = ledger.company.createSerial();
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 });
+  const store = await ledger.company.createStore({ name: 'North' });
+  const created = await ledger.company.createSerial();
   const session = ledger.login({ storeId: store.storeId, password: store.password, terminalId: 'term-1' });
-  const saleResult = ledger.sell({
+  const saleResult = await ledger.sell({
     storeId: session.storeId,
     terminalId: session.terminalId,
     serial: created.serial,
@@ -124,11 +125,13 @@ test('positive pay refuses an account number and does not store the test labels'
     ...saleResult.serial,
     routing: 'NOT-A-ROUTING',
     account: 'NOT-AN-ACCOUNT',
-  }]);
+  }], ISSUER);
   assert.equal(csv.includes('NOT-A-ROUTING'), false);
   assert.equal(csv.includes('NOT-AN-ACCOUNT'), false);
-  assert.match(csv, new RegExp(`^routing,account,serial,amount_cents,sold_date\\n${TEST_ROUTING},${TEST_ACCOUNT},${created.serial},2500,`));
+  assert.match(csv, new RegExp(`^routing,account,serial,amount_cents,sold_date\\n${ROUTING},${ACCOUNT},${created.serial},2500,`));
   const raw = readFileSync(file, 'utf8');
+  assert.equal(raw.includes(ROUTING), false);
+  assert.equal(raw.includes(ACCOUNT), false);
   assert.equal(raw.includes(TEST_ROUTING), false);
   assert.equal(raw.includes(TEST_ACCOUNT), false);
   assert.throws(() => positivePayCsv(saleResult, 'NOT-A-ROUTING'));

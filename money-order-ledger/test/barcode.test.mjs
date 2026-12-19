@@ -13,6 +13,8 @@ import { TEST_ACCOUNT, TEST_ROUTING } from '../lib/labels.mjs';
 
 const ROUTING = 'CG-ROUTING';
 const ACCOUNT = 'CG-ACCOUNT';
+const ISSUER = { routing: ROUTING, account: ACCOUNT };
+const SAMPLE_ISSUER = { routing: TEST_ROUTING, account: TEST_ACCOUNT };
 const COMPANY = 'test-company-token-0123456789';
 const SAMPLE = {
   serial: 'CGMO-0123456789ABCDEF',
@@ -26,7 +28,7 @@ function clock() {
 }
 
 async function boot() {
-  const ledger = createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
   const running = await startServer({ ledger, companyToken: COMPANY });
   async function api(method, path, { token, body } = {}) {
     const response = await fetch(running.url + path, {
@@ -71,17 +73,17 @@ test('code 128 uses the published checksum and patterns', () => {
 });
 
 test('the sample barcode encodes and decodes our fields', () => {
-  const written = createTestBarcode(SAMPLE);
+  const written = createTestBarcode(SAMPLE, SAMPLE_ISSUER);
   const samplePath = fileURLToPath(new URL('../samples/test-barcode.png', import.meta.url));
   const saved = readFileSync(samplePath);
   assert.deepEqual(decodeGrayPng(saved).pixels, decodeGrayPng(written.png).pixels);
   const expected = { ...SAMPLE, routing: TEST_ROUTING, account: TEST_ACCOUNT };
-  assert.deepEqual(readTestBarcode(saved), expected);
-  assert.deepEqual(readTestBarcode(written.png), expected);
+  assert.deepEqual(readTestBarcode(saved, SAMPLE_ISSUER), expected);
+  assert.deepEqual(readTestBarcode(written.png, SAMPLE_ISSUER), expected);
   const broken = Buffer.from(written.png);
   broken[Math.floor(broken.length / 2)] ^= 0xff;
-  assert.throws(() => readTestBarcode(broken));
-  assert.throws(() => parseTestPayload(`CG1|${SAMPLE.serial}|2500|${SAMPLE.storeId}|OTHER-ROUTING|${TEST_ACCOUNT}`));
+  assert.throws(() => readTestBarcode(broken, SAMPLE_ISSUER));
+  assert.throws(() => parseTestPayload(`CG1|${SAMPLE.serial}|2500|${SAMPLE.storeId}|OTHER-ROUTING|${TEST_ACCOUNT}`, SAMPLE_ISSUER));
 });
 
 test('a sold unpaid serial pays from the test barcode and stays unpaid', async (t) => {
@@ -104,15 +106,15 @@ test('a sold unpaid serial pays from the test barcode and stays unpaid', async (
   assert.equal(pay.json.serial, serial);
   assert.equal(pay.json.amount, 2500);
   assert.equal(pay.json.storeId, payer.storeId);
-  assert.equal(pay.json.routing, TEST_ROUTING);
-  assert.equal(pay.json.account, TEST_ACCOUNT);
+  assert.equal(pay.json.routing, ROUTING);
+  assert.equal(pay.json.account, ACCOUNT);
   assert.equal(pay.json.readBack, true);
-  assert.deepEqual(readTestBarcode(Buffer.from(pay.json.pngBase64, 'base64')), {
+  assert.deepEqual(readTestBarcode(Buffer.from(pay.json.pngBase64, 'base64'), ISSUER), {
     serial,
     amount: 2500,
     storeId: payer.storeId,
-    routing: TEST_ROUTING,
-    account: TEST_ACCOUNT,
+    routing: ROUTING,
+    account: ACCOUNT,
   });
   const during = await app.api('GET', `/v1/serials/${serial}`, { token: COMPANY });
   assert.equal(during.json.payeeName, 'Jamie Cole');
@@ -156,7 +158,7 @@ test('the test barcode uses the cash-out decline reasons', async (t) => {
   );
   const wrongAmount = await app.api('POST', '/v1/test-barcodes', { token: store.token, body: bodyFor(store, mismatch, 9999) });
   assert.equal(wrongAmount.json.reason, 'amount_mismatch');
-  assert.equal(readTestBarcode(Buffer.from(wrongAmount.json.pngBase64, 'base64')).amount, 9999);
+  assert.equal(readTestBarcode(Buffer.from(wrongAmount.json.pngBase64, 'base64'), ISSUER).amount, 9999);
   assert.equal((await app.api('GET', `/v1/serials/${mismatch}`, { token: COMPANY })).json.amount, 2500);
   const stoppedScan = await app.api('POST', '/v1/test-barcodes', { token: store.token, body: bodyFor(store, stopped, 2500) });
   assert.equal(stoppedScan.json.reason, 'stopped');
@@ -171,14 +173,14 @@ test('the test barcode uses the cash-out decline reasons', async (t) => {
   assert.equal(JSON.stringify(rejected.json).includes('NOT-A-ROUTING'), false);
 });
 
-test('a test barcode is not written into the ledger file', () => {
+test('a test barcode is not written into the ledger file', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const file = join(dir, 'ledger.json');
-  const ledger = createLedger({ routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 });
-  const store = ledger.company.createStore({ name: 'North' });
-  const created = ledger.company.createSerial();
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 });
+  const store = await ledger.company.createStore({ name: 'North' });
+  const created = await ledger.company.createSerial();
   const session = ledger.login({ storeId: store.storeId, password: store.password, terminalId: 'term-1' });
-  ledger.sell({
+  await ledger.sell({
     storeId: session.storeId,
     terminalId: session.terminalId,
     serial: created.serial,
@@ -186,8 +188,10 @@ test('a test barcode is not written into the ledger file', () => {
     payeeName: 'Jamie Cole',
   });
   const checked = ledger.company.getSerial(created.serial);
-  createTestBarcode({ serial: created.serial, amount: 2500, storeId: checked.storeId });
+  createTestBarcode({ serial: created.serial, amount: 2500, storeId: checked.storeId }, ISSUER);
   const raw = readFileSync(file, 'utf8');
+  assert.equal(raw.includes(ROUTING), false);
+  assert.equal(raw.includes(ACCOUNT), false);
   assert.equal(raw.includes(TEST_ROUTING), false);
   assert.equal(raw.includes(TEST_ACCOUNT), false);
   assert.equal(raw.includes('Jamie Cole'), true);

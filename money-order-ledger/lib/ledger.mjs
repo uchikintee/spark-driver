@@ -1,6 +1,7 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { companyIssuer } from './labels.mjs';
 import { cleanName, cleanPayeeName, cleanSerialKey, cleanTerminalId, decline, LedgerError, parseCents } from './money.mjs';
 
 const SCRYPT_KEYLEN = 32;
@@ -108,15 +109,8 @@ function requireRecordShape(record) {
  * Serials are created here and nowhere else. A serial becomes paid only when
  * confirmCashOut runs against an open pay on that same serial.
  */
-export function createLedger(options = {}) {
-  const routing = options.routing;
-  const account = options.account;
-  if (typeof routing !== 'string' || routing.length < 1 || routing.length > 32) {
-    throw new LedgerError(500, 'config', 'LEDGER_ROUTING is required');
-  }
-  if (typeof account !== 'string' || account.length < 1 || account.length > 32) {
-    throw new LedgerError(500, 'config', 'LEDGER_ACCOUNT is required');
-  }
+export async function createLedger(options = {}) {
+  const { routing, account } = companyIssuer(options.routing, options.account);
   const scryptN = options.scryptN ?? 16384;
   if (!Number.isInteger(scryptN) || scryptN < 1024 || (scryptN & (scryptN - 1)) !== 0) {
     throw new LedgerError(500, 'config', 'Invalid password hash cost');
@@ -128,10 +122,8 @@ export function createLedger(options = {}) {
   const stores = new Map();
   const sessions = new Map();
 
-  function persist() {
-    for (const record of serials.values()) assertInvariant(record);
-    if (!file) return;
-    const payload = {
+  function snapshot() {
+    return {
       version: 1,
       stores: [...stores.values()].map((store) => ({
         storeId: store.storeId,
@@ -144,15 +136,43 @@ export function createLedger(options = {}) {
       })),
       serials: [...serials.values()].map((record) => ({ ...record, openPay: record.openPay ? { ...record.openPay } : null })),
     };
+  }
+
+  function usesDatabase() {
+    const published = (process.env.CURSOR_APP_ID?.trim() ?? '') !== '';
+    const databaseUrl = process.env.DATABASE_URL?.trim() ?? '';
+    return published || databaseUrl !== '';
+  }
+
+  async function persist() {
+    for (const record of serials.values()) assertInvariant(record);
+    const payload = snapshot();
+    if (usesDatabase()) {
+      const { sql } = await import('./db.mjs');
+      await sql(
+        'insert into ledger_snapshot (id, payload) values (1, $1) on conflict (id) do update set payload = excluded.payload',
+        [JSON.stringify(payload)],
+      );
+      return;
+    }
+    if (!file) return;
     mkdirSync(dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(payload));
     renameSync(tmp, file);
   }
 
-  function load() {
-    if (!file || !existsSync(file)) return;
-    const payload = JSON.parse(readFileSync(file, 'utf8'));
+  async function load() {
+    let payload;
+    if (usesDatabase()) {
+      const { sql } = await import('./db.mjs');
+      const rows = await sql('select payload from ledger_snapshot where id = 1');
+      if (rows.length === 0) return;
+      payload = JSON.parse(rows[0].payload);
+    } else {
+      if (!file || !existsSync(file)) return;
+      payload = JSON.parse(readFileSync(file, 'utf8'));
+    }
     if (payload == null || payload.version !== 1 || !Array.isArray(payload.stores) || !Array.isArray(payload.serials)) {
       throw new LedgerError(500, 'corrupt_ledger', 'Ledger file is invalid');
     }
@@ -182,7 +202,7 @@ export function createLedger(options = {}) {
     }
   }
 
-  load();
+  await load();
 
   function requireStore(storeId) {
     const store = stores.get(storeId);
@@ -190,7 +210,7 @@ export function createLedger(options = {}) {
     return store;
   }
 
-  function createStore({ name }) {
+  async function createStore({ name }) {
     const storeName = cleanName(name);
     const storeId = newId('st_', 8);
     const password = randomBytes(18).toString('base64url');
@@ -204,17 +224,17 @@ export function createLedger(options = {}) {
       cashOutsPaid: 0,
       events: [],
     });
-    persist();
+    await persist();
     return { storeId, name: storeName, password };
   }
 
-  function createSerial() {
+  async function createSerial() {
     let serial = newSerial();
     while (serials.has(serial)) serial = newSerial();
     const record = blankSerial(serial, now());
     assertInvariant(record);
     serials.set(serial, record);
-    persist();
+    await persist();
     return view(record);
   }
 
@@ -229,34 +249,34 @@ export function createLedger(options = {}) {
     return record ? view(record) : null;
   }
 
-  function stop(serial) {
+  async function stop(serial) {
     const record = serials.get(cleanSerialKey(serial));
     if (!record) return { ok: false, status: 404, reason: 'not_found' };
     if (record.paidAt) return { ok: false, status: 409, reason: 'already_paid', serial: view(record) };
     record.stoppedAt = record.stoppedAt ?? now();
     record.openPay = null;
     assertInvariant(record);
-    persist();
+    await persist();
     return { ok: true, serial: view(record) };
   }
 
-  function clearStop(serial) {
+  async function clearStop(serial) {
     const record = serials.get(cleanSerialKey(serial));
     if (!record) return { ok: false, status: 404, reason: 'not_found' };
     if (!record.stoppedAt) return { ok: false, status: 409, reason: 'not_stopped', serial: view(record) };
     record.stoppedAt = null;
     assertInvariant(record);
-    persist();
+    await persist();
     return { ok: true, serial: view(record) };
   }
 
-  function clearOpenPay(serial) {
+  async function clearOpenPay(serial) {
     const record = serials.get(cleanSerialKey(serial));
     if (!record) return { ok: false, status: 404, reason: 'not_found' };
     if (!record.openPay) return { ok: false, status: 409, reason: 'no_open_pay', serial: view(record) };
     record.openPay = null;
     assertInvariant(record);
-    persist();
+    await persist();
     return { ok: true, serial: view(record) };
   }
 
@@ -286,7 +306,7 @@ export function createLedger(options = {}) {
     return found ? { serial: found.serial } : null;
   }
 
-  function sell({ storeId, terminalId, serial, amount, payeeName }) {
+  async function sell({ storeId, terminalId, serial, amount, payeeName }) {
     const store = requireStore(storeId);
     const terminal = cleanTerminalId(terminalId);
     const cents = parseCents(amount);
@@ -311,11 +331,11 @@ export function createLedger(options = {}) {
     store.salesCollected += cents;
     store.events.push({ type: 'sale', serial: record.serial, amount: cents, terminalId: terminal, at });
     assertInvariant(record);
-    persist();
+    await persist();
     return { accepted: true, serial: view(record) };
   }
 
-  function requestCashOut({ storeId, terminalId, routing: scanRouting, account: scanAccount, serial, amount }) {
+  async function requestCashOut({ storeId, terminalId, routing: scanRouting, account: scanAccount, serial, amount }) {
     const store = requireStore(storeId);
     const terminal = cleanTerminalId(terminalId);
     const routingField = typeof scanRouting === 'string' && scanRouting.length <= 32 ? scanRouting : '';
@@ -335,11 +355,11 @@ export function createLedger(options = {}) {
     const at = now();
     record.openPay = { storeId: store.storeId, terminalId: terminal, amount: cents, at };
     assertInvariant(record);
-    persist();
+    await persist();
     return { decision: 'pay', serial: record.serial, amount: record.amount };
   }
 
-  function confirmCashOut({ storeId, terminalId, serial, amount }) {
+  async function confirmCashOut({ storeId, terminalId, serial, amount }) {
     const store = requireStore(storeId);
     const terminal = cleanTerminalId(terminalId);
     const cents = parseCents(amount);
@@ -362,7 +382,7 @@ export function createLedger(options = {}) {
     store.cashOutsPaid += cents;
     store.events.push({ type: 'cash_out', serial: record.serial, amount: cents, terminalId: terminal, at });
     assertInvariant(record);
-    persist();
+    await persist();
     return { ok: true, confirmed: true, serial: view(record) };
   }
 
@@ -386,5 +406,8 @@ export function createLedger(options = {}) {
     requestCashOut,
     confirmCashOut,
     account: storeAccount,
+    issuer() {
+      return { routing, account };
+    },
   };
 }

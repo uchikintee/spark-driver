@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Free Mason Mail Service</title>
+  <style>
+    body { font: 16px/1.4 sans-serif; margin: 32px; padding-bottom: 24px; max-width: 40rem; color: #111; background: #fff; }
+    h1 { font-size: 1.4rem; font-weight: 650; margin: 0 0 0.25rem; }
+    p.note { margin: 0 0 1rem; color: #333; }
+    label { display: block; margin-top: 0.9rem; font-weight: 600; }
+    input { display: block; width: 100%; box-sizing: border-box; margin-top: 0.3rem; padding: 0.45rem 0.55rem; font: inherit; border: 1px solid #222; background: #fff; }
+    button { margin-top: 1.1rem; font: inherit; padding: 0.45rem 0.9rem; }
+    #message { min-height: 1.4rem; margin: 1rem 0 0; }
+  </style>
+</head>
+<body>
+  <h1>Free Mason Mail Service</h1>
+  <p class="note">Cash out. Amount is the number of cents. <a href="/">Sale</a></p>
+  <form id="sign-in">
+    <label for="store-id">Store id</label>
+    <input id="store-id" name="storeId" autocomplete="off" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <label for="terminal-id">Terminal</label>
+    <input id="terminal-id" name="terminalId" value="term-1" autocomplete="off" required>
+    <button id="sign-in-button" type="submit">Sign in</button>
+  </form>
+  <form id="cash-out" hidden>
+    <label for="scan">Scan</label>
+    <input id="scan" name="scan" autocomplete="off">
+    <label for="serial">Serial</label>
+    <input id="serial" name="serial" autocomplete="off">
+    <label for="amount">Amount</label>
+    <input id="amount" name="amount" inputmode="numeric" autocomplete="off">
+    <button id="check-button" type="submit">Check</button>
+  </form>
+  <p id="message" role="status"></p>
+  <button id="confirm-button" type="button" hidden>Confirm</button>
+  <script>
+    const signInForm = document.querySelector('#sign-in');
+    const cashOutForm = document.querySelector('#cash-out');
+    const message = document.querySelector('#message');
+    const scanInput = document.querySelector('#scan');
+    const serialInput = document.querySelector('#serial');
+    const amountInput = document.querySelector('#amount');
+    const confirmButton = document.querySelector('#confirm-button');
+    let session = null;
+    let pending = null;
+
+    function show(text) {
+      message.textContent = text;
+    }
+
+    async function request(path, options) {
+      const response = await fetch(path, options);
+      const json = await response.json();
+      return { status: response.status, json };
+    }
+
+    function storeHeaders() {
+      return { authorization: 'Bearer ' + session.token };
+    }
+
+    signInForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      show('');
+      const result = await request('/v1/sessions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          storeId: signInForm.storeId.value.trim(),
+          password: signInForm.password.value,
+          terminalId: signInForm.terminalId.value.trim(),
+        }),
+      });
+      if (result.status !== 200) {
+        show(result.json.message || 'Login failed');
+        return;
+      }
+      session = {
+        token: result.json.token,
+        storeId: result.json.storeId,
+        terminalId: result.json.terminalId,
+      };
+      serialInput.value = '';
+      amountInput.value = '';
+      scanInput.value = '';
+      signInForm.hidden = true;
+      cashOutForm.hidden = false;
+      scanInput.focus();
+    });
+
+    function applyScan(text) {
+      const parts = text.trim().split('|');
+      if (parts.length !== 6 || parts[0] !== 'CG1') return false;
+      if (!/^CGMO-[0-9A-F]{16}$/.test(parts[1]) || !/^[1-9][0-9]{0,7}$/.test(parts[2])) return false;
+      serialInput.value = parts[1];
+      amountInput.value = parts[2];
+      scanInput.value = '';
+      return true;
+    }
+
+    scanInput.addEventListener('input', () => {
+      applyScan(scanInput.value);
+    });
+
+    scanInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!applyScan(scanInput.value) && scanInput.value.trim()) show('Scan was not read');
+    });
+
+    cashOutForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      show('');
+      confirmButton.hidden = true;
+      pending = null;
+      const serial = serialInput.value.trim();
+      const amount = Number(amountInput.value);
+      if (!serial || !Number.isInteger(amount) || amount < 1) {
+        show('Serial and amount are required');
+        return;
+      }
+      const result = await request('/v1/cash-outs', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...storeHeaders() },
+        body: JSON.stringify({
+          storeId: session.storeId,
+          terminalId: session.terminalId,
+          serial,
+          amount,
+        }),
+      });
+      if (result.json.decision === 'pay') {
+        pending = { serial, amount };
+        confirmButton.hidden = false;
+        show('Pay');
+        return;
+      }
+      show(result.json.message || 'Declined');
+    });
+
+    confirmButton.addEventListener('click', async () => {
+      if (!pending) return;
+      const result = await request('/v1/cash-outs/' + pending.serial + '/confirm', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...storeHeaders() },
+        body: JSON.stringify({
+          storeId: session.storeId,
+          terminalId: session.terminalId,
+          serial: pending.serial,
+          amount: pending.amount,
+        }),
+      });
+      confirmButton.hidden = true;
+      pending = null;
+      if (result.json.confirmed === true && result.json.paid === true) {
+        show('Paid in our records');
+        return;
+      }
+      show(result.json.message || 'Not confirmed');
+    });
+  </script>
+</body>
+</html>
