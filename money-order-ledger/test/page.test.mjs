@@ -258,10 +258,17 @@ test('the sale page fills our serial, stores the payee, and shows the barcode', 
   assert.equal(filled.store, 'North');
   assert.equal(filled.serial, issued.serial);
   assert.equal(filled.message, 'Sold');
-  assert.equal(await tab.evaluate(`document.querySelector('#slip-payee').textContent`), 'Jamie Cole');
+  assert.equal(await tab.evaluate(`document.querySelector('#slip-payee').textContent`), 'Payee Jamie Cole');
+  assert.equal(await tab.evaluate(`document.querySelector('#slip-serial').textContent`), 'Serial ' + issued.serial);
+  assert.equal(await tab.evaluate(`document.querySelector('#slip-store').textContent`), 'Store North');
+  assert.equal(await tab.evaluate(`document.querySelector('#slip-note').textContent`), 'Pay only at a Free Mason Mail Service store.');
+  assert.equal(await tab.evaluate(`getComputedStyle(document.querySelector('#barcode')).fontFamily.includes('Georgia')`), true);
   assert.equal(await tab.evaluate(`document.querySelector('#print-button').textContent`), 'Print');
-  assert.equal(filled.payload.includes(ROUTING), true);
-  assert.equal(filled.payload.includes(ACCOUNT), true);
+  assert.equal(filled.payload.includes(issued.serial), true);
+  assert.equal(filled.payload.includes('2500 cents'), true);
+  assert.equal(filled.payload.includes(created.storeId), true);
+  assert.equal(filled.payload.includes(ROUTING), false);
+  assert.equal(filled.payload.includes(ACCOUNT), false);
   const png = Buffer.from(filled.src.slice('data:image/png;base64,'.length), 'base64');
   assert.deepEqual(readTestBarcode(png, { routing: ROUTING, account: ACCOUNT }), {
     serial: issued.serial,
