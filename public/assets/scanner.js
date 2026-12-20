@@ -11,6 +11,34 @@
     keyboard: '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h1m4 0h1m4 0h1M6 13h1m4 0h1m4 0h1M7 16h10"/>'
   };
   const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+  let scanAudio;
+  function unlockScanAudio() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      scanAudio = scanAudio || new Ctx();
+      if (scanAudio.state === 'suspended') scanAudio.resume?.();
+    } catch {}
+  }
+  function scanBeep() {
+    try {
+      unlockScanAudio();
+      const ctx = scanAudio;
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(1650, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } catch {}
+  }
   function makeReader(zxing) {
     const hints = new Map([[3, true]]);
     return new zxing.BrowserMultiFormatReader(hints, 80);
@@ -213,9 +241,11 @@ ${options.acceptedNotice ? `<div class="cg-accepted" role="status"><div class="c
       photoJob: 0, cameraJob: 0, delivered: false, validating: false, validationMessage: '', unread: false, oldOverflow: document.body.style?.overflow || ''
     };
     active = ctx;
+    unlockScanAudio();
     if (options.passWithoutBarcode === true && typeof options.onPassTap === 'function') {
       dialog.addEventListener('click', event => {
         if (active !== ctx || event.target.closest('[data-close],[data-torch],button,a,input,label')) return;
+        scanBeep();
         options.onPassTap();
       });
     }
@@ -259,6 +289,7 @@ ${options.acceptedNotice ? `<div class="cg-accepted" role="status"><div class="c
         catch { keep = false; }
         finally { ctx.accepting = false; }
         if (active !== ctx || !isCurrent()) return false;
+        scanBeep();
         if (keep === false) { close(); return true; }
         ctx.waitForGap = true;
         ctx.lastSeen = Date.now();
@@ -281,6 +312,7 @@ ${options.acceptedNotice ? `<div class="cg-accepted" role="status"><div class="c
         return true;
       }
       ctx.delivered = true;
+      scanBeep();
       const callback = options.onScan;
       // Camera callbacks may arrive before decodeFromConstraints resolves.
       // Stop those controls only after the caller has accepted this value.
@@ -532,5 +564,5 @@ ${options.acceptedNotice ? `<div class="cg-accepted" role="status"><div class="c
     if (options.autoStartCamera === true && liveCameraAvailable()) camera.onclick();
     return { close: closeThis };
   }
-  window.DemoScanner = { open, close, readImage, version: '1.6.0' };
+  window.DemoScanner = { open, close, readImage, scanBeep, version: '1.6.1' };
 })();

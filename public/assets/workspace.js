@@ -244,6 +244,9 @@
         setTimeout(() => node.remove?.(), 900);
     }
     catch { } }
+    function receiptMatchesShopping(receipt, lines, total) { if (!receipt || !Array.isArray(receipt.lines) || !Array.isArray(lines) || receipt.lines.length !== lines.length)
+        return false; if (Number.isSafeInteger(total) && receipt.total !== total)
+        return false; return receipt.lines.every((line, i) => line.id === lines[i].id && line.qty === lines[i].qty && line.price === lines[i].price); }
     function scanCode(kind, index) {
         const o = state.active;
         if (!o)
@@ -341,6 +344,7 @@
         window.DemoScanner?.close();
         trips();
         focusShoppingHeading();
+        flashBarcodeAccepted();
     }
     function retailReceiptPage() { const receipt = state.retailReceipt; if (!receipt) {
         $('#screen').innerHTML = title('Shopping orders', 'Order summaries', 'Save a shopping basket to view its summary.') + `<div class="empty">${icon('receipt')}<h3>No order yet.</h3><p>Build a basket by scanning a barcode or finding a product.</p><button class="primary" data-action="start-shopping">Start shopping</button></div>`;
@@ -628,6 +632,89 @@
     function tripExpectedBarcode(item) { const code = String(item.code || ''); if (/^\d{8,14}$/.test(code) || /^CG-ITEM-/i.test(code))
         return code; return ['verified', 'reviewed_mapping'].includes(item.barcodeMatch) && /^\d{8,14}$/.test(String(item.requestedBarcode || '')) ? String(item.requestedBarcode) : ''; }
     function tripShoppingProgress(o) { const lines = ensureTripShopping(o); return { found: lines.reduce((n, i) => n + tripItemQty(o, i), 0), total: lines.reduce((n, i) => n + i.qty, 0) }; }
+    function basketShoppingActive() { return state.basket?.stage === 'shopping' && Array.isArray(state.basket.items) && state.basket.items.length > 0; }
+    function ensureBasketShopping(b = state.basket) { if (!b.verifiedItemQty || typeof b.verifiedItemQty !== 'object')
+        b.verifiedItemQty = {}; if (!b.itemSerials || typeof b.itemSerials !== 'object')
+        b.itemSerials = {}; return Array.isArray(b.items) ? b.items : []; }
+    function basketBarcodeQty(b, item) { const n = b.verifiedItemQty?.[item.id]; return Number.isInteger(n) ? Math.min(item.qty, Math.max(0, n)) : 0; }
+    function basketSerials(b, item) { return Array.isArray(b.itemSerials?.[item.id]) ? b.itemSerials[item.id] : []; }
+    function basketItemQty(b, item) { return item.requiresSerial === true ? Math.min(basketBarcodeQty(b, item), basketSerials(b, item).length) : basketBarcodeQty(b, item); }
+    function basketLineSignature(item) { return JSON.stringify([item.id, String(item.code || ''), tripExpectedBarcode(item), item.qty, item.requiresSerial === true]); }
+    function basketUnitsReady(b) { const lines = ensureBasketShopping(b); return lines.length > 0 && lines.every(i => basketItemQty(b, i) === i.qty); }
+    function basketShoppingProgress(b) { const lines = ensureBasketShopping(b); return { found: lines.reduce((n, i) => n + basketItemQty(b, i), 0), total: lines.reduce((n, i) => n + i.qty, 0) }; }
+    function basketShownTotal(b) { const tax = calculateBasketTax(b); return Number.isSafeInteger(tax.totalCents) ? tax.totalCents : linesSubtotal(b.items); }
+    function startBasketShopping(id) { const b = state.basket; if (!b || b.id !== id || !b.items.length)
+        return; b.customerName = cleanCustomerName($('#checkout-customer')?.value) || b.customerName || ''; b.stage = 'shopping'; ensureBasketShopping(b); save(); close(); shoppingTab = 'basket'; go('shop'); }
+    function editBasket() { if (!state.basket)
+        return; state.basket.stage = 'basket'; save(); shoppingTab = 'basket'; shopping(); }
+    function scanNextBasketItem() { const b = state.basket; if (b?.stage !== 'shopping')
+        return; const index = ensureBasketShopping(b).findIndex(i => basketItemQty(b, i) < i.qty); if (index >= 0)
+        return scanBasketItem(index); if (basketUnitsReady(b))
+        finalizeBasket(b.id); }
+    function scanBasketSerial(index) { const b = state.basket; if (b?.stage !== 'shopping')
+        return; const item = ensureBasketShopping(b)[index]; if (!item || item.requiresSerial !== true || basketSerials(b, item).length >= basketBarcodeQty(b, item))
+        return; const id = b.id, signature = basketLineSignature(item), unit = basketSerials(b, item).length; let consumed = false; const validateScan = value => { const basket = state.basket; if (consumed)
+        return 'This serial is already recorded.'; if (basket?.id !== id || basket.stage !== 'shopping')
+        return 'This basket changed. Return to the item list.'; const current = ensureBasketShopping(basket)[index]; if (!current || basketLineSignature(current) !== signature || basketSerials(basket, current).length !== unit || basketBarcodeQty(basket, current) <= unit)
+        return 'This item changed. Return to the item list.'; const serial = String(value || '').trim().toUpperCase(); if (!/^[A-Z0-9][A-Z0-9._-]{3,79}$/.test(serial))
+        return 'Scan or enter the unit serial number.'; if (ensureBasketShopping(basket).some(i => tripBarcodeMatches(tripExpectedBarcode(i) || i.code, serial)))
+        return 'That is the product barcode. Scan the unit serial instead.'; if (Object.values(basket.itemSerials).flat().includes(serial))
+        return 'That serial is already recorded. Scan the next unit’s serial.'; return true; }; window.DemoScanner?.open({ validateScan, autoStartCamera: true, acceptedNotice: 'Barcode accepted', title: 'Record item serial', itemName: item.name, scanPrompt: `Scan serial number · ${unit + 1} of ${item.qty}`, description: 'Record the individual unit serial. This does not validate it with the manufacturer.', inputLabel: 'Enter unit serial number', sampleCodes: [], showBarcodeSheet: false, onScan: value => { if (consumed || state.basket?.id !== id || state.basket.stage !== 'shopping')
+            return; const check = validateScan(value); consumed = true; if (check !== true) {
+            shopping();
+            return toast(check);
+        } const current = ensureBasketShopping(state.basket)[index], serial = String(value || '').trim().toUpperCase(); if (!current || basketLineSignature(current) !== signature || basketSerials(state.basket, current).length !== unit || basketBarcodeQty(state.basket, current) <= unit)
+            return; if (!state.basket.itemSerials[current.id])
+            state.basket.itemSerials[current.id] = []; state.basket.itemSerials[current.id].push(serial); save(); shopping(); toast('Unit serial recorded.'); } }); }
+    function scanBasketItem(index) { const b = state.basket; if (b?.stage !== 'shopping')
+        return; const lines = ensureBasketShopping(b); if (!Number.isInteger(index) || index < 0 || index >= lines.length)
+        return; const line = lines[index], id = b.id, expected = tripExpectedBarcode(line), signature = basketLineSignature(line); if (line.requiresSerial === true && basketSerials(b, line).length < basketBarcodeQty(b, line))
+        return scanBasketSerial(index); if (basketItemQty(b, line) >= line.qty)
+        return toast('All units of this item are already recorded.'); if (!expected)
+        return toast('This item has no saved barcode to match.'); if (!window.DemoScanner)
+        return toast('Scanner is unavailable. Reload the app to try again.'); let consumed = false; const live = { index, signature, at: 0, code: '' }; const validateScan = value => { const basket = state.basket; if (consumed)
+        return 'This scan is already recorded.'; if (!basket || basket.id !== id || basket.stage !== 'shopping')
+        return 'This basket has changed. Close the scanner and return to your order.'; const current = ensureBasketShopping(basket)[live.index]; if (!current || basketLineSignature(current) !== live.signature)
+        return 'This item has changed. Return to the item list.'; if (basketItemQty(basket, current) >= current.qty)
+        return 'All requested units are already recorded.'; const want = tripExpectedBarcode(current); return tripBarcodeMatches(want, value) ? true : 'Barcode does not match. Scan the requested ' + current.name + '.'; }; window.DemoScanner.open({ validateScan, autoStartCamera: true, hud: true, passWithoutBarcode: true, title: 'Scan item barcode', itemName: line.name, scanPrompt: `Tap the screen to scan · ${basketBarcodeQty(b, line) + 1} of ${line.qty}`, onPassTap: () => markBasketPass(id), description: 'Match the barcode on the requested item.', sampleCodes: [], showBarcodeSheet: false, onScan: value => {
+            if (!state.basket || state.basket.id !== id || state.basket.stage !== 'shopping')
+                return false;
+            const basket = state.basket, current = ensureBasketShopping(basket)[live.index];
+            if (!current || basketLineSignature(current) !== live.signature || basketItemQty(basket, current) >= current.qty)
+                return false;
+            const want = tripExpectedBarcode(current);
+            if (!tripBarcodeMatches(want, value)) {
+                modal('Barcode does not match', `<p class="label">The scanned code does not belong to this shopping item.</p><div class="item-line"><span>Expected code</span><strong>${esc(want)}</strong></div><div class="info">Nothing was marked complete. Scan the matching barcode.</div><div class="actions"><button class="secondary" data-action="close">Go back</button><button class="primary" data-retry-basket="${live.index}">Try scanning again</button></div>`);
+                return false;
+            }
+            if (value === live.code && Date.now() - live.at < 900)
+                return { title: current.name, prompt: `Scan item barcode · ${basketBarcodeQty(basket, current) + 1} of ${current.qty}` };
+            live.code = value;
+            live.at = Date.now();
+            basket.verifiedItemQty[current.id] = Math.min(current.qty, basketBarcodeQty(basket, current) + 1);
+            save();
+            shopping();
+            if (current.requiresSerial === true)
+                return scanBasketSerial(live.index);
+            flashBarcodeAccepted();
+            return false;
+        } }); }
+    function markBasketPass(basketId) { const basket = state.basket; if (!basket || basket.id !== basketId || basket.stage !== 'shopping')
+        return; const current = ensureBasketShopping(basket).find(line => basketItemQty(basket, line) < line.qty); if (!current) {
+        window.DemoScanner?.close();
+        shopping();
+        return;
+    } if (!basket.verifiedItemQty || typeof basket.verifiedItemQty !== 'object')
+        basket.verifiedItemQty = {}; basket.verifiedItemQty[current.id] = Math.min(current.qty, basketBarcodeQty(basket, current) + 1); if (current.requiresSerial === true) {
+        if (!basket.itemSerials || typeof basket.itemSerials !== 'object')
+            basket.itemSerials = {};
+        if (!Array.isArray(basket.itemSerials[current.id]))
+            basket.itemSerials[current.id] = [];
+        const serials = basket.itemSerials[current.id];
+        if (serials.length < basketBarcodeQty(basket, current))
+            serials.push('PASS' + serials.length);
+    } save(); window.DemoScanner?.close(); shopping(); flashBarcodeAccepted(); }
+    function basketShoppingPage(b) { const progress = basketShoppingProgress(b), done = basketUnitsReady(b), store = selectedPickupStore(), place = store ? store.city + ', ' + store.state + ' ' + store.postalCode : '', customer = exitCustomerLabel(b.customerName || ''); const rows = ensureBasketShopping(b).map((line, index) => { const qty = basketItemQty(b, line), complete = qty >= line.qty; const placeBits = [['Aisle', line.aisle], ['Section', line.section], ['Modular', line.modular]].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== ''); return `<article class="ref-shop-row"><span class="ref-shop-index ${complete ? 'done' : ''}">${complete ? icon('check') : index + 1}</span><span class="ref-shop-photo">${itemImage(line.image) ? `<img src="${esc(itemImage(line.image))}" alt="" referrerpolicy="no-referrer">` : icon('bag')}</span><span class="ref-shop-copy"><strong>${esc(line.name)}</strong>${line.size ? `<small>${esc(line.size)}</small>` : ''}${placeBits.map(([label, value]) => `<small class="ref-aisle">${label} <strong>${esc(String(value).slice(0, 40))}</strong></small>`).join('')}${complete ? '<small>All requested units recorded</small>' : ''}</span><span class="ref-shop-side"><strong>${money(line.price)}</strong><small>${qty}/${line.qty}</small>${complete ? '' : `<button data-basket-shop="${index}">${line.requiresSerial === true && basketSerials(b, line).length < basketBarcodeQty(b, line) ? 'SERIAL' : 'SCAN'}</button>`}<button type="button" data-item-remove="${esc(line.id)}" data-item-scope="basket">Remove</button></span></article>`; }).join(''); return `<section class="focus-shopping-screen ref-shop"><header class="focus-shopping-header"><button data-action="basket-edit" aria-label="Back to basket">${icon('chevron', 'back-icon')}</button><h1>Shopping</h1><span></span></header><div class="ref-order"><p class="ref-order-code">IN PROGRESS · ${esc(b.id)}</p><p class="ref-order-who">#${esc(b.id)} · ${esc(customer)}</p><p class="ref-order-meta">${progress.found} of ${progress.total} scanned · ${money(basketShownTotal(b))} · ${esc(place)}</p></div><main class="focus-shopping-content" data-driver-sheet data-sheet-expanded="true"><button type="button" data-sheet-handle hidden aria-label="Expand or collapse item details"></button><div data-sheet-body><div class="ref-shop-list">${rows}</div><div class="ref-shop-notes"><p>Bag electronics separately.</p><p>Scan the item barcode, then the serial number.</p><p>Do not substitute high-value items.</p></div></div></main><footer class="focus-shopping-footer ref-shop-footer">${done ? '<p class="ref-done">You’re done shopping</p>' : ''}<button class="focus-scan-button" data-action="${done ? 'basket-self-checkout' : 'scan-next-basket-item'}">${done ? 'Continue to self-checkout' : 'Scan next item'}</button><button class="ref-cancel" type="button" data-action="basket-edit">Back to basket</button></footer></section>`; }
     function scanNextTripItem() { const o = state.active; if (o?.stage !== 'shopping')
         return; const index = ensureTripShopping(o).findIndex(i => tripItemQty(o, i) < i.qty); if (index >= 0)
         scanCode('item', index);
@@ -716,14 +803,16 @@
     function reviewTripOrder() { const o = state.active; if (o?.stage !== 'shopping' || !tripShoppingReady(o))
         return toast('Scan every requested unit and recheck pending item prices before reviewing.'); const tax = tripTaxSnapshot(o), shown = orderTotalPresentation(tax, tax.subtotalCents); modal('Order summary', `${storeDirectionsMarkup(o)}${receiptLineMarkup(ensureTripShopping(o))}<label class="field">Customer name<input id="checkout-customer" maxlength="80" autocomplete="name" placeholder="First and last name" value="${esc(offeredCustomerName(o))}"></label><div class="item-line"><span>Item subtotal</span><strong>${money(tax.subtotalCents)}</strong></div><div class="item-line"><span>Estimated sales tax</span><strong>${esc(shown.taxText)}</strong></div><div class="item-line"><strong>${esc(shown.totalLabel)}</strong><strong>${shown.totalText}</strong></div><p class="summary-fee-note">${shown.totalLabel === 'Item total' ? 'This total is the item subtotal. Sales tax is not included because this store has no verified rate.' : 'Shipping or delivery fees are not quoted.'} ${esc(receiptPaymentPresentation({ kind: 'trip-summary' }).label)}.</p><button class="primary full" style="margin-top:20px" data-action="save-trip-summary">Save &amp; view summary</button>`); }
     function saveTripSummary() { const o = state.active; if (o?.stage !== 'shopping' || !tripShoppingReady(o))
-        return; const prior = state.shoppingHistory.find(r => r.tripId === o.id); if (prior) {
+        return; const lines = ensureTripShopping(o), taxNow = tripTaxSnapshot(o), prior = state.shoppingHistory.find(r => r.tripId === o.id); if (prior && receiptMatchesShopping(prior, lines, taxNow.totalCents)) {
         state.retailReceipt = prior;
         o.stage = 'checkout';
+        o.receiptId = prior.orderId;
         receiptPane = 'checkout';
         save();
         close();
         return go('receipt');
-    } const typedCustomer = cleanCustomerName($('#checkout-customer')?.value), tax = JSON.parse(JSON.stringify(tripTaxSnapshot(o))), store = tripStore(o), receipt = { orderId: 'DK-T-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + '-' + Math.random().toString(36).slice(2, 12)).toUpperCase(), tripId: o.id, kind: 'trip-summary', driverName: window.DriverAccount?.getProfile?.().name || '', store: o.store, storeSnapshot: store ? JSON.parse(JSON.stringify(store)) : null, storeRole: 'selected-shopping-location', mode: 'Shopping trip', status: 'saved', paymentStatus: 'not-processed', customerName: typedCustomer || (Array.isArray(o.customers) ? String(o.customers[0] || '').slice(0, 120) : ''), capturedScans: JSON.parse(JSON.stringify(o.capturedScans || [])), lines: ensureTripShopping(o).map(i => JSON.parse(JSON.stringify({ ...i, serials: tripSerials(o, i) }))), subtotal: tax.subtotalCents, tax: tax.taxCents, total: tax.totalCents, taxSnapshot: tax, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; o.stage = 'checkout'; o.receiptId = receipt.orderId; receiptPane = 'checkout'; save(); shareOrders(receipt); close(); go('receipt'); }
+    } const typedCustomer = cleanCustomerName($('#checkout-customer')?.value), tax = JSON.parse(JSON.stringify(taxNow)), store = tripStore(o), receipt = { orderId: 'DK-T-' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + '-' + Math.random().toString(36).slice(2, 12)).toUpperCase(), tripId: o.id, kind: 'trip-summary', driverName: window.DriverAccount?.getProfile?.().name || '', store: o.store, storeSnapshot: store ? JSON.parse(JSON.stringify(store)) : null, storeRole: 'selected-shopping-location', mode: 'Shopping trip', status: 'saved', paymentStatus: 'not-processed', customerName: typedCustomer || (Array.isArray(o.customers) ? String(o.customers[0] || '').slice(0, 120) : ''), capturedScans: JSON.parse(JSON.stringify(o.capturedScans || [])), lines: lines.map(i => JSON.parse(JSON.stringify({ ...i, serials: tripSerials(o, i) }))), subtotal: tax.subtotalCents, tax: tax.taxCents, total: tax.totalCents, taxSnapshot: tax, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; if (prior)
+        state.shoppingHistory = state.shoppingHistory.filter(r => r.tripId !== o.id); state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; o.stage = 'checkout'; o.receiptId = receipt.orderId; receiptPane = 'checkout'; save(); shareOrders(receipt); close(); go('receipt'); }
     function orderedLines() { return [{ id: 'ordered-1', code: 'CG-ITEM-1001', name: 'Fresh produce', qty: 2, price: 249 }, { id: 'ordered-2', code: 'CG-ITEM-1002', name: 'Pantry essentials', qty: 2, price: 399 }, { id: 'ordered-3', code: 'CG-ITEM-1003', name: 'Household items', qty: 2, price: 449 }]; }
     function clubText(value) { return /sam'?s\s*club/i.test(String(value || '')); }
     function clubStore(store) { if (!store || typeof store !== 'object')
@@ -1113,6 +1202,12 @@
     } let lines = scope === 'trip' ? (state.active.extraItems || []) : state.basket.items; const i = lines.find(x => x.id === id); if (!i)
         return; if (change === 'remove') {
         state.basket.items = lines.filter(x => x.id !== id);
+        if (state.basket.verifiedItemQty && typeof state.basket.verifiedItemQty === 'object')
+            delete state.basket.verifiedItemQty[id];
+        if (state.basket.itemSerials && typeof state.basket.itemSerials === 'object')
+            delete state.basket.itemSerials[id];
+        if (state.basket.stage === 'shopping' && !state.basket.items.length)
+            state.basket.stage = 'basket';
     }
     else {
         const next = i.qty + change;
@@ -1123,6 +1218,11 @@
             state.active.verifiedItemQty[i.id] = Math.min(next, tripBarcodeQty(state.active, i));
             state.active.itemSerials[i.id] = tripSerials(state.active, i).slice(0, next);
         }
+        else if (state.basket.stage === 'shopping') {
+            ensureBasketShopping(state.basket);
+            state.basket.verifiedItemQty[i.id] = Math.min(next, basketBarcodeQty(state.basket, i));
+            state.basket.itemSerials[i.id] = basketSerials(state.basket, i).slice(0, next);
+        }
     } save(); scope === 'trip' ? trips() : shopping(); }
     function shopping() {
         if (taxEditorCleanup) {
@@ -1130,6 +1230,12 @@
             taxEditorCleanup = null;
         }
         const b = state.basket, subtotal = linesSubtotal(b.items), pending = pendingItemCount(b.items), qty = b.items.reduce((n, i) => n + i.qty, 0), tax = calculateBasketTax();
+        if (shoppingTab !== 'history' && basketShoppingActive()) {
+            $('#screen').innerHTML = basketShoppingPage(b);
+            return;
+        }
+        if (b.stage === 'shopping' && !b.items.length)
+            b.stage = 'basket';
         let content;
         if (shoppingTab === 'history') {
             content = sharedOrdersBanner() + (state.shoppingHistory.length ? `<div class="card">${state.shoppingHistory.map(r => `<div class="completed-row shopping-history-row"><span class="store-symbol">${icon('bag')}</span><div class="copy"><strong>${esc(r.store)}</strong><small>${esc(r.driverName || 'Driver')} · ${esc(r.orderId)} · ${savedItemCount(r) === null ? 'Item count unavailable' : savedItemCount(r) + (savedItemCount(r) === 1 ? ' item' : ' items')}</small></div><div class="amount num">${money(r.total)}<small>${esc(receiptPaymentPresentation(r).label)}</small></div><button class="secondary receipt-history-button" aria-label="View order summary ${esc(r.orderId)}" data-shopping-receipt="${esc(r.orderId)}">View order summary</button></div>`).join('')}</div>` : `<div class="empty">${icon('receipt')}<h3>No shopping orders yet.</h3><p>Finished orders from this phone and the other phone show up here.</p><button class="primary" data-action="shopping-basket">Build a basket</button></div>`);
@@ -1145,7 +1251,7 @@
             bindSharedOrderSignIn();
     }
     function basketCheckout() { const b = state.basket, tax = calculateBasketTax(); if (!b.items.length)
-        return toast('Add an item before continuing.'); const store = selectedPickupStore(); save(); const place = store ? receiptStoreMarkup(store, 'selected-shopping-location') : '<div class="receipt-store missing-store">No store selected. The order keeps the item details that are available.</div>'; modal('Review order', `${place}<label class="field">Customer name<input id="checkout-customer" maxlength="80" autocomplete="name" placeholder="First and last name"></label><div class="item-line"><span>Items</span><strong>${b.items.reduce((n, i) => n + i.qty, 0)}</strong></div>${basketTaxSummary(tax, b)}<div class="summary-payment"><strong>Continue with the details on hand</strong><p>Missing tax or price checks stay pending. This does not mark the order paid.</p></div><div class="actions"><button class="secondary" data-action="close">Review basket</button><button class="primary" data-checkout-basket="${esc(b.id)}" data-checkout-store="${esc(store?.storeId || '')}">Continue to self-checkout</button></div>`); }
+        return toast('Add an item before continuing.'); const store = selectedPickupStore(); save(); const place = store ? receiptStoreMarkup(store, 'selected-shopping-location') : '<div class="receipt-store missing-store">No store selected. The order keeps the item details that are available.</div>'; modal('Review order', `${place}<label class="field">Customer name<input id="checkout-customer" maxlength="80" autocomplete="name" placeholder="First and last name"></label><div class="item-line"><span>Items</span><strong>${b.items.reduce((n, i) => n + i.qty, 0)}</strong></div>${basketTaxSummary(tax, b)}<div class="summary-payment"><strong>Continue with the details on hand</strong><p>Missing tax or price checks stay pending. This does not mark the order paid.</p></div><div class="actions"><button class="secondary" data-action="close">Review basket</button><button class="primary" data-checkout-basket="${esc(b.id)}" data-checkout-store="${esc(store?.storeId || '')}">Start shopping</button></div>`); }
     function basketLinesForReceipt(items) { const kept = [], index = new Map(); for (const item of items) {
         const key = String(item.requestedBarcode || item.code || item.walmartItemId || item.id);
         const at = index.get(key);
@@ -1163,13 +1269,14 @@
     function matchReceiptScans(lines, scans) { return (Array.isArray(scans) ? scans : []).map(scan => { if (scan.status === 'matched')
         return scan; const hit = lines.find(item => tripBarcodeMatches(item.code, scan.code) || tripBarcodeMatches(item.requestedBarcode, scan.code) || tripBarcodeMatches(item.walmartItemId, scan.code)); return hit ? { ...scan, status: 'matched', itemId: hit.id, productName: hit.name } : scan; }); }
     function finalizeBasket(id) { const b = state.basket, store = selectedPickupStore(); if (b.id !== id || !b.items.length)
-        return; const tax = calculateBasketTax(); const prior = state.shoppingHistory.find(r => r.orderId === id); if (prior) {
+        return; const tax = calculateBasketTax(); const linesNow = basketLinesForReceipt(b.items), prior = state.shoppingHistory.find(r => r.orderId === id); if (prior && receiptMatchesShopping(prior, linesNow, Number.isSafeInteger(tax.totalCents) ? tax.totalCents : linesSubtotal(linesNow))) {
         state.retailReceipt = prior;
         receiptPane = 'checkout';
         receiptReturn = 'checkout';
         close();
         return go('receipt');
-    } const lines = basketLinesForReceipt(b.items).map(snapshotShoppingLine), scans = matchReceiptScans(lines, b.capturedScans), taxSnapshot = JSON.parse(JSON.stringify(tax)), knownSubtotal = linesSubtotal(lines), receipt = { orderId: b.id, kind: 'independent', driverName: window.DriverAccount?.getProfile?.().name || '', customerName: cleanCustomerName($('#checkout-customer')?.value), store: store?.name || 'Location not selected', storeSnapshot: store ? { ...store } : null, storeRole: 'selected-shopping-location', mode: 'Website items', status: 'saved', paymentStatus: 'not-processed', timeZone: savedOrderTimeZone({ storeSnapshot: store }), lines, capturedScans: scans, subtotal: Number.isSafeInteger(taxSnapshot.subtotalCents) ? taxSnapshot.subtotalCents : knownSubtotal, tax: Number.isSafeInteger(taxSnapshot.taxCents) ? taxSnapshot.taxCents : null, total: Number.isSafeInteger(taxSnapshot.totalCents) ? taxSnapshot.totalCents : knownSubtotal, taxSnapshot, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; state.basket = newBasket(); receiptPane = 'checkout'; receiptReturn = 'checkout'; save(); shareOrders(receipt); close(); go('receipt'); toast('Scan this barcode at self-checkout.'); }
+    } const lines = linesNow.map(snapshotShoppingLine), scans = matchReceiptScans(lines, b.capturedScans), taxSnapshot = JSON.parse(JSON.stringify(tax)), knownSubtotal = linesSubtotal(lines), receipt = { orderId: b.id, kind: 'independent', driverName: window.DriverAccount?.getProfile?.().name || '', customerName: cleanCustomerName($('#checkout-customer')?.value) || cleanCustomerName(b.customerName), store: store?.name || 'Location not selected', storeSnapshot: store ? { ...store } : null, storeRole: 'selected-shopping-location', mode: 'Website items', status: 'saved', paymentStatus: 'not-processed', timeZone: savedOrderTimeZone({ storeSnapshot: store }), lines, capturedScans: scans, subtotal: Number.isSafeInteger(taxSnapshot.subtotalCents) ? taxSnapshot.subtotalCents : knownSubtotal, tax: Number.isSafeInteger(taxSnapshot.taxCents) ? taxSnapshot.taxCents : null, total: Number.isSafeInteger(taxSnapshot.totalCents) ? taxSnapshot.totalCents : knownSubtotal, taxSnapshot, fulfillmentFees: null, totalBasis: 'items-and-estimated-tax-excludes-unquoted-fulfillment', createdAt: new Date().toISOString() }; if (prior)
+        state.shoppingHistory = state.shoppingHistory.filter(r => r.orderId !== id); state.shoppingHistory.unshift(receipt); state.retailReceipt = receipt; state.basket = newBasket(); receiptPane = 'checkout'; receiptReturn = 'checkout'; save(); shareOrders(receipt); close(); go('receipt'); toast('Scan this barcode at self-checkout.'); }
     function receiptLineMarkup(lines) { return lines.map(i => `<div class="item-line"><span><strong style="font-weight:600">${esc(i.name)}</strong><br><small>${i.qty} × ${money(i.price)}${i.code ? ' · ' + esc(productCodeLabel(i.code)) : ''}</small>${productSource(i)}</span><strong>${money(lineAmount(i))}</strong></div>`).join(''); }
     function privateSetup() {
         const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1257,7 +1364,7 @@
             img.src = '/assets/exit-card-shape.png?v=panels';
         }
     }
-    function render() { window.DriverAccount?.unmount?.(); document.body.classList.toggle('shopping-view', screen === 'shop'); document.body.classList.toggle('welcome-view', screen === 'welcome'); document.body.classList.toggle('account-view', screen === 'account'); document.body.classList.toggle('setup-view', screen === 'setup'); document.body.classList.toggle('trip-flow-view', screen === 'trips' && tripTab === 'active' && !!state.active && ['driving', 'shopping', 'checkout'].includes(state.active.stage)); document.body.classList.toggle('receipt-view', screen === 'receipt' && !!state.retailReceipt); nav(); ({ home, trips, earnings, notifications, account, welcome, setup: privateSetup, shop: shopping, receipt: retailReceiptPage })[screen](); syncOfferTimers(); enhanceInteractions(); fitExitCardShape(); }
+    function render() { window.DriverAccount?.unmount?.(); document.body.classList.toggle('shopping-view', screen === 'shop'); document.body.classList.toggle('welcome-view', screen === 'welcome'); document.body.classList.toggle('account-view', screen === 'account'); document.body.classList.toggle('setup-view', screen === 'setup'); document.body.classList.toggle('trip-flow-view', (screen === 'trips' && tripTab === 'active' && !!state.active && ['driving', 'shopping', 'checkout'].includes(state.active.stage)) || (screen === 'shop' && shoppingTab !== 'history' && basketShoppingActive())); document.body.classList.toggle('receipt-view', screen === 'receipt' && !!state.retailReceipt); nav(); ({ home, trips, earnings, notifications, account, welcome, setup: privateSetup, shop: shopping, receipt: retailReceiptPage })[screen](); syncOfferTimers(); enhanceInteractions(); fitExitCardShape(); }
     function enhanceInteractions() {
         if (!window.DriverGestures)
             return;
@@ -1479,6 +1586,12 @@
         }
         if (a === 'basket-checkout')
             return basketCheckout();
+        if (a === 'basket-edit')
+            return editBasket();
+        if (a === 'scan-next-basket-item')
+            return scanNextBasketItem();
+        if (a === 'basket-self-checkout' && basketUnitsReady(state.basket))
+            return finalizeBasket(state.basket.id);
         if (a === 'close')
             return close();
         if (a === 'online') {
@@ -1663,7 +1776,14 @@
             openCatalog('trip', catalogRecheckCode(item), item.id);
     }
     else if (b.dataset.checkoutBasket) {
-        finalizeBasket(b.dataset.checkoutBasket, b.dataset.checkoutStore);
+        startBasketShopping(b.dataset.checkoutBasket);
+    }
+    else if (b.dataset.basketShop !== undefined) {
+        scanBasketItem(Number(b.dataset.basketShop));
+    }
+    else if (b.dataset.retryBasket !== undefined) {
+        close();
+        scanBasketItem(Number(b.dataset.retryBasket));
     }
     else if (b.dataset.recheckItem) {
         const item = state.basket.items.find(i => i.id === b.dataset.recheckItem);
