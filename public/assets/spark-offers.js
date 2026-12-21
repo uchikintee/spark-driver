@@ -15,6 +15,72 @@
     ['ps5', 'dualsense'], ['ps5', 'dualsense'], ['ps5slim', 'dualsense'], ['ps5', 'dualsense'], ['ps5slim', 'dualsense'], ['ps5', 'dualsense'], ['ps5', 'dualsense'],
     ['switch2', 'switchBundle'], ['switch2', 'switchBundle'], ['switch2'], ['switchBundle'], ['switch2', 'switchBundle'], ['switch2']
   ];
+  const club = {
+    storeId: '4801',
+    retailer: "Sam's Club",
+    name: "Sam's Club",
+    address: '100 Practice Club Dr, Bryant, AR 72022',
+    city: 'Bryant',
+    state: 'AR',
+    postalCode: '72022'
+  };
+  const clubProducts = {
+    milk: { name: "Member's Mark Whole Milk", size: '1 gal', price: 298, code: '078742351865', image: '/products/milk.jpg', aisle: 'Dairy' },
+    ribeye: { name: 'Ribeye Steak', size: 'Family pack', price: 2498, code: '021130000000', image: '/products/ribeye.jpg', aisle: 'Meat' },
+    tv: { name: 'Hisense 50" Class R6 Series', size: '4K UHD', price: 22800, code: '088814301234', image: '/products/hisense-50r6.jpg', aisle: 'Electronics', bulky: true },
+    switch2: products.switch2,
+    switchBundle: products.switchBundle
+  };
+  const clubSets = [
+    { customer: 'Eden R.', keys: ['milk', 'ribeye'], tags: ['Shopping'] },
+    { customer: 'Harper L.', keys: ['tv'], tags: ['Shopping', 'Bulky item'] },
+    { customer: 'Nolan G.', keys: ['switch2', 'switchBundle'], tags: ['Shopping'] }
+  ];
+  const clubOffers = clubSets.map((set, index) => {
+    const id = 'SC-48' + String(11 + index);
+    const orderLines = set.keys.map((key, line) => {
+      const product = clubProducts[key];
+      return {
+        id: id + '-' + (line + 1),
+        name: product.name,
+        size: product.size,
+        qty: 2,
+        price: product.price,
+        code: product.code,
+        requestedBarcode: product.code,
+        barcodeMatch: 'verified',
+        aisle: product.aisle,
+        image: product.image,
+        requiresSerial: false
+      };
+    });
+    return {
+      id,
+      ticket: String(64801100 + index),
+      type: 'shopping',
+      sparkOffer: true,
+      retailer: "Sam's Club",
+      base: 3600 + index * 400,
+      tip: 800 + index * 300,
+      incentive: 0,
+      eligible: '',
+      justForYou: false,
+      timerSeconds: 0,
+      tags: set.tags,
+      miles: Number((3.4 + index * 1.1).toFixed(1)),
+      mins: 28 + index * 4,
+      drops: 1,
+      items: orderLines.reduce((sum, line) => sum + line.qty, 0),
+      store: club.name + ' #' + club.storeId,
+      zone: club.city,
+      sparkPlace: club.name + ' #' + club.storeId + ' · ' + club.city,
+      storeSnapshot: club,
+      time: 'ASAP',
+      tag: 'Shopping',
+      customers: [set.customer],
+      orderLines
+    };
+  });
   window.SparkOffers = sets.map((keys, index) => {
     const id = 'SC-' + String(71001 + index);
     const orderLines = keys.map((key, line) => {
@@ -56,5 +122,5 @@
       customers: [customers[index]],
       orderLines
     };
-  });
+  }).concat(clubOffers);
 })();
