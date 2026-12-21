@@ -39,7 +39,7 @@ test('setup status and catalog key storage never return the key', async () => {
   assert.equal(env.BLUECART_API_KEY, key);
 });
 
-test('account login accepts Driver 1 and Driver 2 and never echoes the password', async () => {
+test('account login accepts Driver 1, Driver 2 and Driver 3 and never echoes the password', async () => {
   const handle = createSetupHandler({ env: {} });
   const send = body => handle(new Request('http://127.0.0.1:4178/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
   const first = await send({ email: ' driver 1 ', password: '12345678' });
@@ -48,8 +48,11 @@ test('account login accepts Driver 1 and Driver 2 and never echoes the password'
   const second = await send({ name: 'DRiver 2', password: '12345678' });
   assert.equal(second.status, 200);
   assert.equal((await second.json()).name, 'Driver 2');
+  const third = await send({ name: 'Driver 3', password: '12345678' });
+  assert.equal(third.status, 200);
+  assert.equal((await third.json()).name, 'Driver 3');
   assert.equal((await send({ email: 'Driver 1', password: 'wrong' })).status, 401);
-  assert.equal((await send({ email: 'Driver 3', password: '12345678' })).status, 401);
+  assert.equal((await send({ email: 'Driver 4', password: '12345678' })).status, 401);
   const separatePassword = 'separate-pass';
   const separate = createSetupHandler({ env: { LOGIN_EMAIL: 'Driver@Example.com', LOGIN_PASSWORD: separatePassword } });
   const emailLogin = await separate(new Request('http://127.0.0.1:4178/api/auth/login', {

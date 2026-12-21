@@ -6,25 +6,32 @@
     const money = n => typeof n === 'number' && Number.isFinite(n) ? '$' + (n / 100).toFixed(2) : 'Price pending', KEY = 'driver-kit:shopping:v1';
     const ipadOffers = window.IpadOrders ? [1, 2].map(qty => ({ id: 'SP-IPAD-' + qty, type: 'shopping', ipadOnly: true, base: qty === 1 ? 1349 : 1880, tip: qty === 1 ? 500 : 600, miles: qty === 1 ? 3.6 : 4.8, mins: qty === 1 ? 25 : 32, drops: 1, items: qty, store: 'Selected Walmart store', zone: 'Selected store', time: 'ASAP', tag: qty === 1 ? 'iPad shopping order' : 'Two-iPad shopping order', flags: ['Shopping', 'Electronics'], customers: ['Customer delivery'], orderLines: [window.IpadOrders.createLine(qty)] })) : [];
     const sparkOffers = Array.isArray(window.SparkOffers) ? window.SparkOffers : [];
+    const stockOffers = Array.isArray(window.StockOffers) ? window.StockOffers : [];
     const offers = sparkOffers.concat(ipadOffers);
     const seed = [];
+    function stockDriver() { return /^driver\s*3$/i.test(String(window.DriverAccount?.getProfile?.().name || '').trim()); }
+    function shoppingKey() { return stockDriver() ? KEY + ':driver-3' : KEY; }
+    function currentOffers() { return stockDriver() && stockOffers.length ? stockOffers : offers; }
     function newBasket() { return { id: 'DK-S-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(), items: [], ipadOnly: true, tax: 0, taxSettings: { basis: 'store', storeRatePercent: null, shippingAddress: '', shippingState: '', shippingRatePercent: null }, store: 'Shopping order' }; }
     function fresh() { return { basket: newBasket(), shoppingHistory: [], online: true, active: null, completed: seed.map(o => ({ ...o })), cancelled: [], rejected: [], prefs: { notifications: true, sounds: false }, notices: [] }; }
     let state;
-    try {
-        state = JSON.parse(localStorage.getItem(KEY)) || fresh();
-        if (!Array.isArray(state.completed))
+    function loadShoppingState() {
+        try {
+            state = JSON.parse(localStorage.getItem(shoppingKey())) || fresh();
+            if (!Array.isArray(state.completed))
+                state = fresh();
+        }
+        catch {
             state = fresh();
+        }
+        if (!state.basket || !Array.isArray(state.basket.items))
+            state.basket = newBasket();
+        if (!state.basket.items.length)
+            state.basket.ipadOnly = true;
+        if (!Array.isArray(state.shoppingHistory))
+            state.shoppingHistory = [];
     }
-    catch {
-        state = fresh();
-    }
-    if (!state.basket || !Array.isArray(state.basket.items))
-        state.basket = newBasket();
-    if (!state.basket.items.length)
-        state.basket.ipadOnly = true;
-    if (!Array.isArray(state.shoppingHistory))
-        state.shoppingHistory = [];
+    loadShoppingState();
     let tripFocus = { tripId: null, itemId: null, view: 'focus' };
     function openingScreen() {
         const requested = new URLSearchParams(location.search).get('screen');
@@ -32,11 +39,11 @@
         const next = signedIn ? (requested || 'home') : 'welcome';
         return ['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(next) ? next : 'home';
     }
-    let screen = openingScreen(), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', receiptReturn = 'pass', toastTimer, offerTimerHandle = 0, returnFocus, taxEditorCleanup;
+    let screen = openingScreen(), filter = 'all', tripTab = 'active', period = 'week', shoppingTab = 'basket', receiptPane = 'pass', receiptReturn = 'pass', toastTimer, offerTimerHandle = 0, exitClockHandle = 0, returnFocus, taxEditorCleanup;
     if (!['home', 'trips', 'earnings', 'notifications', 'account', 'receipt', 'shop', 'welcome', 'setup'].includes(screen))
         screen = 'home';
     const save = () => { try {
-        localStorage.setItem(KEY, JSON.stringify(state));
+        localStorage.setItem(shoppingKey(), JSON.stringify(state));
     }
     catch { } };
     let shareNote = '';
@@ -78,8 +85,8 @@
         if (shareNote === 'offline')
             return '<p class="pickup-status needs-check">The shared list could not be reached. Orders already on this phone are still here.</p>';
         if (!window.OrderSync?.ready?.()) {
-            const suggested = /driver\s*[12]/i.test(window.DriverAccount?.getProfile?.().name || '') ? window.DriverAccount.getProfile().name : 'Driver 1';
-            return `<div class="card shared-order-gate"><h3>See orders from both phones</h3><p>Enter Driver 1, Driver 2, or your email and the password once. Finished orders then show on every phone.</p><form id="share-orders-form"><label class="field">Name<input name="name" autocomplete="username" value="${esc(suggested)}"></label><label class="field">Password<input name="password" type="password" autocomplete="current-password"></label><p data-share-status role="status"></p><button class="primary full" type="submit">Share orders</button></form></div>`;
+            const suggested = /driver\s*[123]/i.test(window.DriverAccount?.getProfile?.().name || '') ? window.DriverAccount.getProfile().name : 'Driver 1';
+            return `<div class="card shared-order-gate"><h3>See orders from both phones</h3><p>Enter Driver 1, Driver 2, Driver 3, or your email and the password once. Finished orders then show on every phone.</p><form id="share-orders-form"><label class="field">Name<input name="name" autocomplete="username" value="${esc(suggested)}"></label><label class="field">Password<input name="password" type="password" autocomplete="current-password"></label><p data-share-status role="status"></p><button class="primary full" type="submit">Share orders</button></form></div>`;
         }
         return '<p class="muted label">Orders saved on any signed-in phone show here.</p>';
     }
@@ -93,7 +100,7 @@
             message.textContent = 'Checking…';
             const ok = await window.OrderSync.signIn(new FormData(form).get('name'), new FormData(form).get('password'));
             if (!ok) {
-                message.textContent = 'That name or password does not match. Use Driver 1, Driver 2, or your email.';
+                message.textContent = 'That name or password does not match. Use Driver 1, Driver 2, Driver 3, or your email.';
                 return;
             }
             shareNote = '';
@@ -174,12 +181,12 @@
     }
     function daily() { const rows = state.completed.filter(x => x.day === 0); return { pay: rows.reduce((a, o) => a + total(o), 0), trips: rows.length, tip: rows.reduce((a, o) => a + o.tip, 0) }; }
     function home() {
-        const profile = window.DriverAccount?.getProfile?.() || {}, name = String(profile.name || 'Driver').trim().split(/\s+/)[0] || 'Driver', store = selectedPickupStore(), hour = new Date().getHours(), greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening', list = offers.filter(o => !(o.ipadOnly && sparkOffers.length) && (filter === 'all' || o.type === filter) && !state.rejected.includes(o.id) && (o.sparkOffer || state.active?.id !== o.id && !state.completed.some(c => c.id === o.id) && !state.cancelled.some(c => c.id === o.id))), qty = state.basket.items.reduce((sum, item) => sum + item.qty, 0);
+        const profile = window.DriverAccount?.getProfile?.() || {}, name = String(profile.name || 'Driver').trim().split(/\s+/)[0] || 'Driver', store = selectedPickupStore(), hour = new Date().getHours(), greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening', list = currentOffers().filter(o => !(o.ipadOnly && sparkOffers.length) && (filter === 'all' || o.type === filter) && !state.rejected.includes(o.id) && (o.sparkOffer || state.active?.id !== o.id && !state.completed.some(c => c.id === o.id) && !state.cancelled.some(c => c.id === o.id))), qty = state.basket.items.reduce((sum, item) => sum + item.qty, 0);
         const filters = [['all', 'All orders'], ['shopping', 'Shopping'], ['curbside', 'Curbside']].map(([value, label]) => `<button data-filter="${value}" aria-pressed="${filter === value}">${label}</button>`).join('');
         $('#screen').innerHTML = `<section class="driver-home ref-home"><div class="driver-hero"><div class="driver-greeting"><p>${greeting}</p><h1>${esc(name)}</h1></div><button class="online-pill ${state.online ? '' : 'off'}" data-action="online" type="button">${state.online ? 'Online' : 'Offline'}</button></div><div class="ref-home-map" aria-hidden="true"><span>${esc(store?.name || "What's near")}</span><span>${esc(store ? (clubStore(store) ? 'Club #' : 'Store #') + store.storeId + (store.city ? ' · ' + store.city : '') : 'Zone')}</span></div><div class="driver-offer-content"><button class="driver-location-strip" data-action="select-pickup-store">${icon('pin')}<span><strong>${esc(store?.name || "What's near")}</strong><small>${store ? (clubStore(store) ? 'Club #' : 'Store #') + esc(store.storeId) + ' · ' + esc(store.city) + (store.state ? ', ' + esc(store.state) : '') : 'No location selected. Search Walmart stores and Sam’s Club locations.'}</small></span>${icon('chevron')}</button>${state.active ? `<button class="driver-active-trip" data-nav="trips">${icon('trips')}<span><strong>Continue your trip</strong><small>${esc(shownStopName(state.active) || 'Selected store')}</small></span>${icon('chevron')}</button>` : ''}<div class="driver-offer-heading"><div><h2>Pick an offer</h2><p>${list.length ? list.length + ' available' + (store?.city ? ' near ' + esc(store.city) : '') : 'Go online to see offers'}</p></div><button class="driver-basket-shortcut" data-action="start-shopping" aria-label="Open shopping basket${qty ? ', ' + qty + ' items' : ''}">${icon('bag')}${qty ? `<span>${qty}</span>` : ''}</button></div><div class="driver-home-tools"><div class="driver-offer-filters" aria-label="Offer type">${filters}</div><button class="driver-scan-shortcut" data-action="scan-basket">${icon('scan')}Scan cart</button></div><div class="ipad-order-actions"><button class="secondary" data-action="find-basket">Add iPad to basket</button><button class="secondary" data-nav="shop">Open basket</button></div>${list.length || state.online ? (list.length ? `<div class="offer-grid">${list.map(offerCard).join('')}</div>` : `<div class="empty"><h3>No more offers</h3><p>Try another offer type or restore offers you declined.</p><button class="secondary" data-action="restore-offers">Restore offers</button></div>`) : `<div class="empty driver-offline">${icon('parcel')}<h3>You’re offline</h3><p>Go online when you’re ready.<br>Your current trip is still available.</p><button class="primary" data-action="online">Go online</button></div>`}</div></section>`;
     }
     function details(id) {
-        const o = offers.find(item => item.id === id) || state.active;
+        const o = currentOffers().find(item => item.id === id) || state.active;
         if (!o)
             return;
         const store = offerPickup(o), shopping = o.type === 'shopping';
@@ -187,9 +194,9 @@
         modal('Offer details', `<div class="driver-offer-sheet"><div class="eyebrow">${esc(o.tag || 'Your offer')}</div><div class="modal-pay num">${money(payShown(o))}</div>${offerProductImages(o)}${offerIncludes(o)}<p class="muted label">Estimated trip earnings</p><div class="sheet-stats"><span>${icon(shopping ? 'bag' : 'package')}${shopping ? 'Shopping' : 'Curbside pickup'}</span><span>${esc(o.id)}</span><span>${o.items} ${o.items === 1 ? 'item' : 'items'}</span><span>${o.miles} mi</span><span>${icon('clock')}${o.mins} min</span></div><div class="driver-sheet-store">${icon('pin')}<div><strong>${esc(o.time)} · ${shopping ? 'Shopping' : 'Pickup'}</strong><p>${esc(shopping && store ? (club ? store.name + ' #' + store.storeId : store.name) : o.store)}</p>${shopping && store ? `<p>${esc(store.address)}</p>` : ''}</div></div>${shopping ? `<div class="trip-store-card"><div class="eyebrow">Shopping location</div><h3>${esc(store ? (club ? store.name + ' #' + store.storeId : store.name) : 'Choose a store')}</h3><p>${esc(store?.address || 'Choose a directory store to continue.')}</p><div class="driver-selected-store"><span>${store ? 'Use Store #' + esc(store.storeId) + ' for this trip' : 'No store selected'}</span>${club ? '' : '<button class="text-button" data-action="select-pickup-store">Change</button>'}</div></div><p class="trip-location-note">${club ? 'This Sam’s Club is saved with this trip. After shopping, show the Exit Pass at the door.' : 'The chosen store is saved with this trip. Offer pay and distance remain the original estimates.'}</p>` : ''}<div class="driver-sheet-drop">${icon('package')}<div><strong>${o.drops} ${o.drops === 1 ? 'drop-off' : 'drop-offs'}</strong><p>${o.customers.map(esc).join(' · ')}</p></div></div><details class="driver-pay-details"><summary>Pay breakdown</summary><div class="item-line"><span>Trip pay</span><strong>${money(o.base)}</strong></div><div class="item-line"><span>Expected tip</span><strong>${money(o.tip || 0)}</strong></div>${o.incentive ? `<div class="item-line"><span>Incentive</span><strong>${money(o.incentive)}</strong></div>` : ''}${o.eligible ? `<p class="spark-eligible"><span class="spark-diamond">◆</span>${esc(o.eligible)}</p>` : ''}</details><div class="actions"><button class="secondary" data-reject="${o.id}" ${state.active ? 'disabled' : ''}>Decline</button><button class="primary" data-confirm="${o.id}" ${shopping ? `data-confirm-store="${esc(store?.storeId || '')}"` : ''} ${state.active || shopping && !store ? 'disabled' : ''}>Accept</button></div><button class="driver-sheet-dismiss" data-action="close">See all offers</button></div>`);
         $('#modal-wrap').classList.add('offer-sheet');
     }
-    function accept(id) { const o = offers.find(x => x.id === id); if (!o || state.active || !o.sparkOffer && state.completed.some(x => x.id === id))
+    function accept(id) { const o = currentOffers().find(x => x.id === id); if (!o || state.active || !o.sparkOffer && state.completed.some(x => x.id === id))
         return toast('Finish your active trip before accepting another.'); return details(id); }
-    function claim(id, expectedStore) { const repeat = offers.find(x => x.id === id); if (state.active || !repeat?.sparkOffer && (state.completed.some(x => x.id === id) || state.cancelled.some(x => x.id === id)))
+    function claim(id, expectedStore) { const repeat = currentOffers().find(x => x.id === id); if (state.active || !repeat?.sparkOffer && (state.completed.some(x => x.id === id) || state.cancelled.some(x => x.id === id)))
         return; const o = repeat; if (!o)
         return; const pinned = o.storeSnapshot && o.storeSnapshot.storeId ? o.storeSnapshot : null, store = pinned || (clubOffer(o) ? selectedPickupStore() : selectedWalmartStore()); if (o.type === 'shopping' && (!store || !pinned && expectedStore !== store.storeId))
         return accept(id); state.active = { ...o, orderLines: Array.isArray(o.orderLines) ? JSON.parse(JSON.stringify(o.orderLines)) : undefined, stage: o.type === 'shopping' ? 'driving' : 'accepted', scanned: [], shopping: [], stop: 0, proof: false, verifiedDrops: [], houseConfirmed: false, bay: '', method: 'door' }; if (o.type === 'shopping') {
@@ -450,17 +457,22 @@
     function receiptCountLabel(receipt) { const count = savedItemCount(receipt); return count === null ? 'Item count unavailable' : count + (count === 1 ? ' item' : ' items'); }
     function receiptSavedTotals(receipt) { const shown = receiptShownMoney(receipt), explicit = receipt.totalBasis === 'items-and-estimated-tax-excludes-unquoted-fulfillment'; const taxKnown = shown ? shown.taxKnown : Number.isSafeInteger(receipt.tax); const subtotal = shown ? shown.subtotal : receipt.subtotal; const tax = shown && shown.taxKnown ? shown.tax : receipt.tax; const total = shown ? shown.total : receipt.total; const totalLabel = taxKnown ? (explicit || !Number.isSafeInteger(receipt.total) ? 'Items + estimated tax' : 'Total') : 'Item total'; return `<div class="receipt-saved-totals"><div><span>Item subtotal</span><strong>${savedReceiptAmount(subtotal)}</strong></div><div><span>Estimated sales tax</span><strong>${taxKnown ? savedReceiptAmount(tax) : 'Not included'}</strong></div><div><span>Shipping / delivery fees</span><strong>Not quoted</strong></div><div class="receipt-total-row"><strong>${totalLabel}</strong><strong>${savedReceiptAmount(total)}</strong></div>${taxKnown ? '<p class="receipt-fee-note">Estimated at 7% for every store. Shipping and fees are not included.</p>' : ''}</div>`; }
     function receiptSummaryItems(receipt) { const lines = Array.isArray(receipt.lines) ? receipt.lines : []; return lines.length ? `<div class="receipt-summary-items">${lines.map(item => `<div class="receipt-summary-item"><span class="product-image">${itemImage(item.image) ? `<img src="${esc(itemImage(item.image))}" alt="${esc(item.name)}" loading="lazy" referrerpolicy="no-referrer">` : icon('bag')}</span><span class="copy"><strong>${esc(item.name || 'Item')}</strong>${item.size ? `<small>${esc(item.size)}</small>` : ''}<small>Qty ${esc(item.qty)} · ${savedReceiptAmount(item.price)} each</small>${item.code ? `<small>${esc(productCodeLabel(item.code))}</small>` : ''}${Array.isArray(item.serials) && item.serials.length ? `<small>Recorded serials: ${item.serials.map(esc).join(', ')}</small>` : ''}${productSource(item)}</span><strong>${savedReceiptAmount(lineAmount(item))}</strong></div>`).join('')}</div>` : '<p class="tax-basis-note">Item details were not recorded with this order.</p>'; }
-    function exitPassWhen(receipt) {
-        const stamp = Date.parse(receipt?.createdAt || '');
-        if (!Number.isFinite(stamp))
-            return { clock: 'Date unavailable', day: '' };
-        const zone = savedOrderTimeZone(receipt), date = new Date(stamp);
-        const weekday = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(date);
-        const clockTime = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(date);
+    function exitPassWhen(date = new Date()) {
+        const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(date);
+        const clockTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(date);
         return {
             clock: weekday + ', ' + clockTime,
-            day: new Intl.DateTimeFormat('en-US', { timeZone: zone, month: 'short', day: 'numeric' }).format(date).replace(/(\w+)\s/, '$1. ')
+            day: new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date).replace(/(\w+)\s/, '$1. ')
         };
+    }
+    function syncExitPassClock() {
+        clearInterval(exitClockHandle);
+        const clock = document.querySelector('[data-exit-clock]'), day = document.querySelector('[data-exit-day]');
+        if (!clock || !day)
+            return;
+        const paint = () => { const when = exitPassWhen(); clock.textContent = when.clock; day.textContent = when.day; };
+        paint();
+        exitClockHandle = setInterval(paint, 15000);
     }
     function cleanCustomerName(value) {
         return String(value || '').replace(/[\u0000-\u001F]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -528,7 +540,7 @@
   </section>`;
     }
     function exitPassMarkup(receipt) {
-        const when = exitPassWhen(receipt), shown = receiptPaymentPresentation(receipt), count = receiptCountLabel(receipt);
+        const when = exitPassWhen(), shown = receiptPaymentPresentation(receipt), count = receiptCountLabel(receipt);
         const payment = shown.code === 'ready' ? { label: 'Prepaid delivery', code: 'prepaid' } : shown;
         const driver = exitDriverName(receipt);
         const customer = exitCustomerLabel(savedReceiptPerson(receipt, 'customer'));
@@ -537,7 +549,7 @@
     <h1>Thanks for shopping for your community!</h1>
     <article class="spark-exit-card">
       <div class="spark-exit-top"><em>Exit Pass</em><div class="spark-exit-chip" data-payment-status="${esc(payment.code)}">${esc(payment.label)}</div></div>
-      <div class="spark-exit-when"><div><strong>${esc(when.clock)}</strong><span>${esc(when.day)}</span></div><b>${esc(count)}</b></div>
+      <div class="spark-exit-when"><div><strong data-exit-clock>${esc(when.clock)}</strong><span data-exit-day>${esc(when.day)}</span></div><b>${esc(count)}</b></div>
       <p class="spark-exit-driver">Driver<strong>${esc(driver)}</strong></p>
       <div class="spark-exit-box"><div class="spark-exit-people"><div><small>Customer</small><strong>${esc(customer)}</strong></div><div class="spark-exit-total"><small>Total</small><strong>${savedReceiptAmount(receiptShownMoney(receipt)?.total ?? receipt.total)}</strong></div></div>${exitBarcode(receipt)}</div>
       <button type="button" class="spark-exit-summary" data-action="view-order-summary">View order summary</button>
@@ -830,7 +842,9 @@
         if (store?.storeId)
             return (store.name || "Sam's Club") + ' #' + store.storeId + (store.city ? ' · ' + store.city : '');
         return o.sparkPlace || o.store || "Sam's Club";
-    } const named = o?.sparkPlace || o?.store || ''; if (o?.type !== 'shopping' && named)
+    } const pinned = o?.storeSnapshot; if (pinned?.storeId && pinned.address)
+        return (pinned.name || 'Store') + ' #' + pinned.storeId + (pinned.city ? ' · ' + pinned.city : '');
+    const named = o?.sparkPlace || o?.store || ''; if (o?.type !== 'shopping' && named)
         return named; const store = selectedWalmartStore(); if (!store)
         return named; return (store.name || 'Store') + ' #' + store.storeId + (store.city ? ' · ' + store.city : ''); }
     function replaceClubStop(order) { if (!order)
@@ -1380,7 +1394,7 @@
             img.src = '/assets/exit-card-shape.png?v=panels';
         }
     }
-    function render() { window.DriverAccount?.unmount?.(); document.body.classList.toggle('shopping-view', screen === 'shop'); document.body.classList.toggle('welcome-view', screen === 'welcome'); document.body.classList.toggle('account-view', screen === 'account'); document.body.classList.toggle('setup-view', screen === 'setup'); document.body.classList.toggle('trip-flow-view', (screen === 'trips' && tripTab === 'active' && !!state.active && ['driving', 'shopping', 'checkout'].includes(state.active.stage)) || (screen === 'shop' && shoppingTab !== 'history' && basketShoppingActive())); document.body.classList.toggle('receipt-view', screen === 'receipt' && !!state.retailReceipt); nav(); ({ home, trips, earnings, notifications, account, welcome, setup: privateSetup, shop: shopping, receipt: retailReceiptPage })[screen](); syncOfferTimers(); enhanceInteractions(); fitExitCardShape(); }
+    function render() { window.DriverAccount?.unmount?.(); document.body.classList.toggle('shopping-view', screen === 'shop'); document.body.classList.toggle('welcome-view', screen === 'welcome'); document.body.classList.toggle('account-view', screen === 'account'); document.body.classList.toggle('setup-view', screen === 'setup'); document.body.classList.toggle('trip-flow-view', (screen === 'trips' && tripTab === 'active' && !!state.active && ['driving', 'shopping', 'checkout'].includes(state.active.stage)) || (screen === 'shop' && shoppingTab !== 'history' && basketShoppingActive())); document.body.classList.toggle('receipt-view', screen === 'receipt' && !!state.retailReceipt); nav(); ({ home, trips, earnings, notifications, account, welcome, setup: privateSetup, shop: shopping, receipt: retailReceiptPage })[screen](); syncOfferTimers(); syncExitPassClock(); enhanceInteractions(); fitExitCardShape(); }
     function enhanceInteractions() {
         if (!window.DriverGestures)
             return;
@@ -1936,8 +1950,10 @@
         nav(); });
     window.addEventListener('driver-account-action', event => { const a = event.detail?.action; if (a === 'profile-saved')
         return toast('Profile saved.'); if (a === 'account-back')
-        return go('home'); if (a === 'signed-in')
-        return go('home'); if (['shopping-history', 'install-app', 'payout', 'trip-help', 'order-lookup', 'identity-status', 'catalog-key', 'open-scanner'].includes(a))
+        return go('home'); if (a === 'signed-in') {
+        loadShoppingState();
+        return go('home');
+    } if (['shopping-history', 'install-app', 'payout', 'trip-help', 'order-lookup', 'identity-status', 'catalog-key', 'open-scanner'].includes(a))
         action(a); });
     document.addEventListener('driver-swipe-complete', event => { const a = event.detail?.action; if (!['start-trip', 'arrive-store', 'start-delivery', 'arrive-customer'].includes(a)) {
         event.preventDefault();
