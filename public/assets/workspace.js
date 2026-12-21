@@ -521,7 +521,7 @@
     <img class="self-checkout-art" src="/assets/self-checkout-art.png" alt="Scan the phone at the register, or use a handheld scanner.">
     <article class="self-checkout-card">
       <h2>Here's your checkout barcode:</h2>
-      <img class="self-checkout-code" src="/assets/checkout-barcode.png?v=sharpie" alt="Checkout barcode 071641371613">
+      <img class="self-checkout-code" src="/assets/checkout-barcode.png?v=original" alt="Checkout barcode">
       <details class="self-checkout-fallback">
         <summary>Barcode won't scan?</summary>
         <p>Show this code to an associate if the barcode does not read.</p>
