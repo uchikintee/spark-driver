@@ -81,17 +81,20 @@ test('wrong barcode stays incomplete and matched Pro requires a unique unit seri
  const serialScan=app.scan;assert.equal(serialScan.validateScan('IPAD-UNIT-ONE'),true);
  serialScan.onScan('IPAD-UNIT-ONE');serialScan.onScan('IPAD-UNIT-TWO');
  assert.equal(app.api.tripItemQty(trip,item),1);assert.equal(trip.itemSerials[item.id].length,1);
+ assert.equal(app.api.tripShoppingReady(trip),false);
+ captureUnit(app,0,'IPAD-UNIT-TWO');
+ assert.equal(app.api.tripItemQty(trip,item),2);assert.equal(trip.itemSerials[item.id].length,2);
  assert.equal(app.api.tripShoppingReady(trip),true);
 });
 
 test('Add to order changes required quantities without silently marking units scanned',()=>{
  const app=startShopping(),trip=app.api.state.active;
  app.api.action('add-ipad-trip');app.api.action('add-ipad-trip');
- assert.equal(app.api.tripShoppingProgress(trip).total,3);assert.equal(app.api.tripShoppingProgress(trip).found,0);
+ assert.equal(app.api.tripShoppingProgress(trip).total,4);assert.equal(app.api.tripShoppingProgress(trip).found,0);
  const added=trip.extraItems.find(item=>item.code===UPC);assert(added);
  assert.equal(added.requiresSerial,true);assert.equal(added.qty,2);
- app.api.changeShoppingItem('trip',added.id,-1);assert.equal(app.api.tripShoppingProgress(trip).total,2);
- app.api.changeShoppingItem('trip',added.id,'remove');assert.equal(app.api.tripShoppingProgress(trip).total,1);
+ app.api.changeShoppingItem('trip',added.id,-1);assert.equal(app.api.tripShoppingProgress(trip).total,4);
+ app.api.changeShoppingItem('trip',added.id,'remove');assert.equal(app.api.tripShoppingProgress(trip).total,2);
  assert.equal(app.api.tripShoppingReady(trip),false);
 });
 
@@ -143,10 +146,12 @@ test('basket scans preserve leading zeros and allow the resolved product without
 
 test('completed Pro order saves once with serial, reference amount and actual payment state',()=>{
  const app=startShopping();captureUnit(app,0,'IPAD-CHECKOUT-ONE');
+ app.api.saveTripSummary();assert.equal(app.api.state.shoppingHistory.length,0);
+ captureUnit(app,0,'IPAD-CHECKOUT-TWO');
  const trip=app.api.state.active;app.api.reviewTripOrder();app.api.saveTripSummary();
  const receipt=app.api.state.retailReceipt;assert.equal(receipt.lines.length,1);
  assert.equal(receipt.lines[0].code,UPC);assert.equal(receipt.lines[0].priceBasis,'reference-order');
- assert.equal(receipt.lines[0].serials[0],'IPAD-CHECKOUT-ONE');assert.equal(receipt.subtotal,116900);
+ assert.equal(receipt.lines[0].serials[0],'IPAD-CHECKOUT-ONE');assert.equal(receipt.lines[0].serials[1],'IPAD-CHECKOUT-TWO');assert.equal(receipt.subtotal,116900);
  assert.equal(receipt.paymentStatus,'not-processed');assert.equal(receipt.status,'saved');assert.equal(receipt.storeSnapshot.storeId,'768');
  assert(app.els.get('#screen').innerHTML.includes('Self-Checkout Process'));assert(app.els.get('#screen').innerHTML.includes('/assets/checkout-barcode.png'));
  assert(!app.els.get('#screen').innerHTML.includes('>Paid<'));
