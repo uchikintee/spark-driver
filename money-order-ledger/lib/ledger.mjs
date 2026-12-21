@@ -1,7 +1,7 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { cleanName, cleanSerialKey, cleanTerminalId, decline, LedgerError, parseCents } from './money.mjs';
+import { cleanName, cleanPayeeName, cleanSerialKey, cleanTerminalId, decline, LedgerError, parseCents } from './money.mjs';
 
 const SCRYPT_KEYLEN = 32;
 
@@ -44,6 +44,8 @@ function assertInvariant(record) {
   if (paid && !sold) throw new Error('invariant: a serial cannot be paid before it is sold');
   if (sold && !Number.isSafeInteger(record.amount)) throw new Error('invariant: a sold serial needs a locked amount');
   if (!sold && record.amount != null) throw new Error('invariant: an unsold serial has no amount');
+  if (record.payeeName != null && typeof record.payeeName !== 'string') throw new Error('invariant: a payee name must be text');
+  if (!sold && record.payeeName != null) throw new Error('invariant: an unsold serial has no payee');
   if (record.openPay && (paid || stopped || !sold)) throw new Error('invariant: open pay only exists on a sold unpaid serial');
   const unpaid = sold && !paid && !stopped;
   if (paid && unpaid) throw new Error('invariant: a serial cannot be paid and unpaid');
@@ -56,6 +58,7 @@ function view(record) {
   return {
     serial: record.serial,
     amount: record.amount,
+    payeeName: record.payeeName ?? null,
     sold,
     unpaid: sold && !paid && !stopped,
     paid,
@@ -81,6 +84,7 @@ function blankSerial(serial, createdAt) {
   return {
     serial,
     amount: null,
+    payeeName: null,
     soldAt: null,
     storeId: null,
     terminalId: null,
@@ -171,6 +175,7 @@ export function createLedger(options = {}) {
       });
     }
     for (const record of payload.serials) {
+      if (record.payeeName === undefined) record.payeeName = null;
       requireRecordShape(record);
       if (serials.has(record.serial)) throw new LedgerError(500, 'corrupt_ledger', 'Ledger file is invalid');
       serials.set(record.serial, record);
@@ -281,10 +286,11 @@ export function createLedger(options = {}) {
     return found ? { serial: found.serial } : null;
   }
 
-  function sell({ storeId, terminalId, serial, amount }) {
+  function sell({ storeId, terminalId, serial, amount, payeeName }) {
     const store = requireStore(storeId);
     const terminal = cleanTerminalId(terminalId);
     const cents = parseCents(amount);
+    const payee = payeeName == null ? null : cleanPayeeName(payeeName);
     const key = cleanSerialKey(serial);
     const record = serials.get(key);
     if (!record) {
@@ -299,6 +305,7 @@ export function createLedger(options = {}) {
     const at = now();
     record.soldAt = at;
     record.amount = cents;
+    record.payeeName = payee;
     record.storeId = store.storeId;
     record.terminalId = terminal;
     store.salesCollected += cents;

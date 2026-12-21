@@ -137,6 +137,7 @@ test('a sale then cash-out confirm marks the serial paid', async (t) => {
     accepted: true,
     serial,
     amount: 2500,
+    payeeName: null,
     sold: true,
     unpaid: true,
     paid: false,
