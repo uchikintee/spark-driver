@@ -4,7 +4,7 @@
   let current = null;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const safeURL = value => { try { const url = new URL(String(value)); return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''; } catch { return ''; } };
-  const selectedStore = () => window.StoreSelection?.get?.() || null;
+  const selectedStore = () => { const store = window.StoreSelection?.get?.() || null; if (store && /sam'?s\s*club/i.test(String(store.retailer || '') + ' ' + String(store.name || ''))) return window.StoreSelection?.getWalmart?.() || null; return store; };
   const storeId = store => String(store?.storeId || store?.id || '');
   const style = document.createElement('style');
   style.textContent = `

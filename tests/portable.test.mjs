@@ -22,6 +22,8 @@ test('portable host serves every UI dependency, the store file and iPhone images
   }
   const stores = await (await read('/assets/walmart-stores.json')).json();
   assert.ok(stores.some(s=>String(s.store_id)==='768'&&s.address.includes('Fry')));
+  const clubs = await (await read('/assets/sams-club-stores.json')).json();
+  assert.ok(clubs.some(s=>String(s.store_id)==='4801'&&s.address.includes('Riverview')));
   for (const path of ['/server.mjs','/.env','/.env.example','/lib/bluecart-catalog.mjs','/tests/portable.test.mjs','/package.json']) {
     assert.equal((await read(path)).status,404,path);
   }

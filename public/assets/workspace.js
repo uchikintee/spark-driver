@@ -176,7 +176,7 @@
     function home() {
         const profile = window.DriverAccount?.getProfile?.() || {}, name = String(profile.name || 'Driver').trim().split(/\s+/)[0] || 'Driver', store = selectedPickupStore(), hour = new Date().getHours(), greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening', list = offers.filter(o => !(o.ipadOnly && sparkOffers.length) && (filter === 'all' || o.type === filter) && !state.rejected.includes(o.id) && (o.sparkOffer || state.active?.id !== o.id && !state.completed.some(c => c.id === o.id) && !state.cancelled.some(c => c.id === o.id))), qty = state.basket.items.reduce((sum, item) => sum + item.qty, 0);
         const filters = [['all', 'All orders'], ['shopping', 'Shopping'], ['curbside', 'Curbside']].map(([value, label]) => `<button data-filter="${value}" aria-pressed="${filter === value}">${label}</button>`).join('');
-        $('#screen').innerHTML = `<section class="driver-home ref-home"><div class="driver-hero"><div class="driver-greeting"><p>${greeting}</p><h1>${esc(name)}</h1></div><button class="online-pill ${state.online ? '' : 'off'}" data-action="online" type="button">${state.online ? 'Online' : 'Offline'}</button></div><div class="ref-home-map" aria-hidden="true"><span>${esc(store?.name || "What's near")}</span><span>${esc(store ? 'Store #' + store.storeId + (store.city ? ' · ' + store.city : '') : 'Zone')}</span></div><div class="driver-offer-content"><button class="driver-location-strip" data-action="select-pickup-store">${icon('pin')}<span><strong>${esc(store?.name || "What's near")}</strong><small>${store ? 'Store #' + esc(store.storeId) + ' · ' + esc(store.city) + (store.state ? ', ' + esc(store.state) : '') : 'No store selected. Search checks nearby stores and the website.'}</small></span>${icon('chevron')}</button>${state.active ? `<button class="driver-active-trip" data-nav="trips">${icon('trips')}<span><strong>Continue your trip</strong><small>${esc(shownStopName(state.active) || 'Selected store')}</small></span>${icon('chevron')}</button>` : ''}<div class="driver-offer-heading"><div><h2>Pick an offer</h2><p>${list.length ? list.length + ' available' + (store?.city ? ' near ' + esc(store.city) : '') : 'Go online to see offers'}</p></div><button class="driver-basket-shortcut" data-action="start-shopping" aria-label="Open shopping basket${qty ? ', ' + qty + ' items' : ''}">${icon('bag')}${qty ? `<span>${qty}</span>` : ''}</button></div><div class="driver-home-tools"><div class="driver-offer-filters" aria-label="Offer type">${filters}</div><button class="driver-scan-shortcut" data-action="scan-basket">${icon('scan')}Scan cart</button></div><div class="ipad-order-actions"><button class="secondary" data-action="find-basket">Add iPad to basket</button><button class="secondary" data-nav="shop">Open basket</button></div>${list.length || state.online ? (list.length ? `<div class="offer-grid">${list.map(offerCard).join('')}</div>` : `<div class="empty"><h3>No more offers</h3><p>Try another offer type or restore offers you declined.</p><button class="secondary" data-action="restore-offers">Restore offers</button></div>`) : `<div class="empty driver-offline">${icon('parcel')}<h3>You’re offline</h3><p>Go online when you’re ready.<br>Your current trip is still available.</p><button class="primary" data-action="online">Go online</button></div>`}</div></section>`;
+        $('#screen').innerHTML = `<section class="driver-home ref-home"><div class="driver-hero"><div class="driver-greeting"><p>${greeting}</p><h1>${esc(name)}</h1></div><button class="online-pill ${state.online ? '' : 'off'}" data-action="online" type="button">${state.online ? 'Online' : 'Offline'}</button></div><div class="ref-home-map" aria-hidden="true"><span>${esc(store?.name || "What's near")}</span><span>${esc(store ? (clubStore(store) ? 'Club #' : 'Store #') + store.storeId + (store.city ? ' · ' + store.city : '') : 'Zone')}</span></div><div class="driver-offer-content"><button class="driver-location-strip" data-action="select-pickup-store">${icon('pin')}<span><strong>${esc(store?.name || "What's near")}</strong><small>${store ? (clubStore(store) ? 'Club #' : 'Store #') + esc(store.storeId) + ' · ' + esc(store.city) + (store.state ? ', ' + esc(store.state) : '') : 'No location selected. Search Walmart stores and Sam’s Club locations.'}</small></span>${icon('chevron')}</button>${state.active ? `<button class="driver-active-trip" data-nav="trips">${icon('trips')}<span><strong>Continue your trip</strong><small>${esc(shownStopName(state.active) || 'Selected store')}</small></span>${icon('chevron')}</button>` : ''}<div class="driver-offer-heading"><div><h2>Pick an offer</h2><p>${list.length ? list.length + ' available' + (store?.city ? ' near ' + esc(store.city) : '') : 'Go online to see offers'}</p></div><button class="driver-basket-shortcut" data-action="start-shopping" aria-label="Open shopping basket${qty ? ', ' + qty + ' items' : ''}">${icon('bag')}${qty ? `<span>${qty}</span>` : ''}</button></div><div class="driver-home-tools"><div class="driver-offer-filters" aria-label="Offer type">${filters}</div><button class="driver-scan-shortcut" data-action="scan-basket">${icon('scan')}Scan cart</button></div><div class="ipad-order-actions"><button class="secondary" data-action="find-basket">Add iPad to basket</button><button class="secondary" data-nav="shop">Open basket</button></div>${list.length || state.online ? (list.length ? `<div class="offer-grid">${list.map(offerCard).join('')}</div>` : `<div class="empty"><h3>No more offers</h3><p>Try another offer type or restore offers you declined.</p><button class="secondary" data-action="restore-offers">Restore offers</button></div>`) : `<div class="empty driver-offline">${icon('parcel')}<h3>You’re offline</h3><p>Go online when you’re ready.<br>Your current trip is still available.</p><button class="primary" data-action="online">Go online</button></div>`}</div></section>`;
     }
     function details(id) {
         const o = offers.find(item => item.id === id) || state.active;
@@ -191,11 +191,11 @@
         return toast('Finish your active trip before accepting another.'); return details(id); }
     function claim(id, expectedStore) { const repeat = offers.find(x => x.id === id); if (state.active || !repeat?.sparkOffer && (state.completed.some(x => x.id === id) || state.cancelled.some(x => x.id === id)))
         return; const o = repeat; if (!o)
-        return; const pinned = o.storeSnapshot && o.storeSnapshot.storeId ? o.storeSnapshot : null, store = pinned || selectedPickupStore(); if (o.type === 'shopping' && (!store || !pinned && expectedStore !== store.storeId))
+        return; const pinned = o.storeSnapshot && o.storeSnapshot.storeId ? o.storeSnapshot : null, store = pinned || (clubOffer(o) ? selectedPickupStore() : selectedWalmartStore()); if (o.type === 'shopping' && (!store || !pinned && expectedStore !== store.storeId))
         return accept(id); state.active = { ...o, orderLines: Array.isArray(o.orderLines) ? JSON.parse(JSON.stringify(o.orderLines)) : undefined, stage: o.type === 'shopping' ? 'driving' : 'accepted', scanned: [], shopping: [], stop: 0, proof: false, verifiedDrops: [], houseConfirmed: false, bay: '', method: 'door' }; if (o.type === 'shopping') {
         state.active.originalStore = o.store;
         state.active.storeSnapshot = JSON.parse(JSON.stringify(store));
-        state.active.store = store.name + ' · Store #' + store.storeId;
+        state.active.store = store.name + ' · ' + (clubStore(store) ? 'Club #' : 'Store #') + store.storeId;
         state.active.zone = store.city;
         ensureTripShopping(state.active);
     } state.notices.unshift({ title: 'Offer accepted', text: `${o.id} is ready to begin.`, when: 'Just now' }); save(); close(); tripTab = 'active'; go('trips'); toast(o.type === 'shopping' ? (clubStore(store) ? "Offer accepted. Head to Sam's Club." : 'Offer accepted. Head to your selected store.') : 'Offer accepted. Start your trip.'); }
@@ -746,15 +746,15 @@
             state.active.itemSerials[current.id] = []; state.active.itemSerials[current.id].push(serial); save(); focusAfterTripScan(state.active, current.id); trips(); focusShoppingHeading(); toast('Unit serial recorded.'); } }); }
     function tripStore(o) { const store = o?.storeSnapshot; if (store && store.storeId && store.address && store.city && store.state && store.postalCode)
         return store; if (o?.type === 'shopping' && !clubOffer(o)) {
-        const picked = selectedPickupStore();
-        if (picked && !clubStore(picked))
+        const picked = selectedWalmartStore();
+        if (picked)
             return picked;
     } return null; }
     function shownStopName(order) { const store = tripStore(order); if (store)
         return (store.name || 'Store') + ' · Store #' + store.storeId; return String(order?.store || ''); }
     function storeDirectionsMarkup(o) { const store = tripStore(o); return `<div class="trip-store-card"><div class="eyebrow">${o.type === 'shopping' ? 'Selected shopping location' : 'Pickup location'}</div><h3>${esc(store?.name || shownStopName(o) || 'Choose a store')}</h3><p>${esc(store?.address || 'Choose a shopping location for this order.')}</p>${store ? `<p>Store #${esc(store.storeId)}</p><a class="secondary outline full" href="https://www.google.com/maps/dir/?api=1&amp;destination=${encodeURIComponent(store.address)}" target="_blank" rel="noopener noreferrer">${icon('route')}Open directions</a>` : o.type === 'shopping' ? '<button class="secondary full" style="margin-top:16px" data-action="trip-location">Choose shopping location</button>' : ''}</div>`; }
-    function tripLocationPicker() { const o = state.active, s = selectedPickupStore(); if (o?.type !== 'shopping' || !['accepted', 'driving'].includes(o.stage))
-        return; modal('Choose your shopping location', `<p class="label">This store will be saved with this trip. Your previous order summaries stay unchanged.</p><div class="trip-store-card"><h3>${esc(s?.name || 'Choose a store')}</h3><p>${esc(s?.address || 'No location selected')}</p><button class="text-button" data-action="select-pickup-store">Change location</button></div><button class="primary full" data-action="use-trip-location" ${!s ? 'disabled' : ''}>Use Store #${esc(s?.storeId || '—')}</button>`); }
+    function tripLocationPicker() { const o = state.active, s = clubOffer(o) ? selectedPickupStore() : selectedWalmartStore(); if (o?.type !== 'shopping' || !['accepted', 'driving'].includes(o.stage))
+        return; modal('Choose your shopping location', `<p class="label">This store will be saved with this trip. Your previous order summaries stay unchanged.</p><div class="trip-store-card"><h3>${esc(s?.name || 'Choose a store')}</h3><p>${esc(s?.address || 'No location selected')}</p><button class="text-button" data-action="select-pickup-store">Change location</button></div><button class="primary full" data-action="use-trip-location" ${!s ? 'disabled' : ''}>Use ${clubStore(s) ? 'Club' : 'Store'} #${esc(s?.storeId || '—')}</button>`); }
     function tripShoppingRows(o) { return `<div class="trip-shopping-list">${ensureTripShopping(o).map((item, index) => { const found = tripItemQty(o, item), done = found >= scanNeed(item); return `<article class="trip-item-row"><span class="trip-item-number ${done ? 'done' : ''}">${done ? icon('check') : index + 1}</span><div class="trip-item-photo">${itemImage(item.image) ? `<img src="${esc(itemImage(item.image))}" alt="${esc(item.name)}">` : icon('bag')}</div><div class="trip-item-copy"><strong>${esc(item.name)}</strong><p>${esc(item.size || 'Quantity ' + item.qty)}</p><small>${esc(item.code || 'Barcode not recorded')}</small>${(o.extraItems || []).some(i => i.id === item.id) ? `<small>${tripLinePriceIssue(o, item) ? esc(tripLinePriceIssue(o, item)) : !tripExpectedBarcode(item) ? 'Product barcode needed before scanning.' : 'Added to this order'}</small><button class="text-button" style="min-height:40px;font-size:12px;padding:4px 8px 4px 0" data-recheck-trip-item="${esc(item.id)}">Recheck item</button><button class="text-button" style="min-height:40px;font-size:12px;padding:4px 0" data-item-remove="${esc(item.id)}" data-item-scope="trip">Remove</button>` : ''}${item.requiresSerial === true ? `<small>${tripSerials(o, item).length} unit serials recorded</small>` : ''}</div><div class="trip-item-state"><strong>${money(item.price)}</strong><small>${found}/${scanNeed(item)} recorded</small>${done ? '<small style="color:#177245">Complete</small>' : `<button data-shop="${index}" aria-label="Scan ${esc(item.name)}" ${!tripExpectedBarcode(item) ? 'disabled' : ''}>${item.requiresSerial === true && tripSerials(o, item).length < tripBarcodeQty(o, item) ? 'SERIAL' : 'SCAN'}</button>`}</div></article>`; }).join('')}</div>`; }
     function focusAfterTripScan(o, id) { const item = ensureTripShopping(o).find(line => line.id === id); if (item && tripItemQty(o, item) < scanNeed(item))
         tripFocus = { tripId: o.id, itemId: id, view: 'focus' };
@@ -831,7 +831,7 @@
             return (store.name || "Sam's Club") + ' #' + store.storeId + (store.city ? ' · ' + store.city : '');
         return o.sparkPlace || o.store || "Sam's Club";
     } const named = o?.sparkPlace || o?.store || ''; if (o?.type !== 'shopping' && named)
-        return named; const store = selectedPickupStore(); if (!store || clubStore(store))
+        return named; const store = selectedWalmartStore(); if (!store)
         return named; return (store.name || 'Store') + ' #' + store.storeId + (store.city ? ' · ' + store.city : ''); }
     function replaceClubStop(order) { if (!order)
         return false; const hit = clubStore(order.storeSnapshot) || clubText(order.store) || clubText(order.zone) || clubText(order.sparkPlace) || clubText(order.tag) || clubText(order.originalStore); if (!hit)
@@ -850,7 +850,7 @@
         delete order.sparkPlace; if (clubText(order.tag))
         order.tag = 'Shopping'; return true; }
     function offerPickup(o) { const pinned = o?.storeSnapshot; if (pinned && pinned.storeId && pinned.address)
-        return pinned; return o?.type === 'shopping' ? selectedPickupStore() : null; }
+        return pinned; return o?.type === 'shopping' ? (clubOffer(o) ? selectedPickupStore() : selectedWalmartStore()) : null; }
     function itemImage(value) { const remote = safeLink(value); if (remote)
         return remote; const path = String(value || ''); return /^\/products\/[a-z0-9.-]+\.(?:jpe?g|png|webp)$/i.test(path) ? path : ''; }
     function safeLink(value) { try {
@@ -893,8 +893,8 @@
     }
     catch { } if (kind === 'observed-online' && !checkedOn)
         return null; const bool = x => typeof x === 'boolean' ? x : null, seller = typeof value.seller === 'object' ? value.seller?.name : value.seller; return { retailer: 'Walmart', itemId, url, priceCents: hasPrice ? value.priceCents : null, currency: 'USD', priceKind: kind, pricePending: !hasPrice, checkedOn, fetchedAt, locationNote: String(value.locationNote || '').slice(0, 200), live, seller: seller ? String(seller).slice(0, 200) : null, condition: value.condition ? String(value.condition).slice(0, 100) : null, storeId: kind === 'live-localpickup' && /^\d{1,6}$/.test(String(value.storeId || '')) ? String(value.storeId) : null, eligible: value.eligible === true, storeVerified: bool(value.storeVerified), walmartSeller: bool(value.walmartSeller), pickup: bool(value.pickup), inStock: bool(value.inStock), isMarketplace: bool(value.isMarketplace), fulfillment: fulfillmentSnapshot(value.fulfillment), availability: availabilitySnapshot(value.availability) }; }
-    function selectedPickupStore() { const s = window.StoreSelection?.get?.(); if (!s || !/^\d{1,6}$/.test(String(s.storeId || s.id || '')))
-        return null; const out = { storeId: String(s.storeId || s.id), retailer: 'Walmart', name: String(s.name || '').trim().slice(0, 200), address: String(s.address || '').trim().slice(0, 300), city: String(s.city || '').trim().slice(0, 100), state: String(s.state || '').trim().slice(0, 30), postalCode: String(s.postalCode || '').trim().slice(0, 20) }; try {
+    function selectedPickupStore() { const s = window.StoreSelection?.get?.(); if (!s || !/^\d{1,6}$/.test(String(s.storeId || '').replace(/^sams-/, '') || String(s.id || '').replace(/^sams-/, '')))
+        return null; const storeId = String(s.storeId || s.id || '').replace(/^sams-/, ''), club = clubStore(s) || String(s.id || '').startsWith('sams-'); const out = { storeId, retailer: club ? "Sam's Club" : 'Walmart', name: String(s.name || '').trim().slice(0, 200), address: String(s.address || '').trim().slice(0, 300), city: String(s.city || '').trim().slice(0, 100), state: String(s.state || '').trim().slice(0, 30), postalCode: String(s.postalCode || '').trim().slice(0, 20) }; try {
         const timeZone = String(s.timeZone || s.timezone || '');
         if (timeZone) {
             new Intl.DateTimeFormat('en-US', { timeZone }).format();
@@ -902,6 +902,9 @@
         }
     }
     catch { } return out.name && out.address && out.city && out.state && out.postalCode ? out : null; }
+    function selectedWalmartStore() { const current = selectedPickupStore(); if (current && !clubStore(current))
+        return current; const s = window.StoreSelection?.getWalmart?.(); if (!s || !/^\d{1,6}$/.test(String(s.storeId || s.id || '')))
+        return null; const out = { storeId: String(s.storeId || s.id), retailer: 'Walmart', name: String(s.name || '').trim().slice(0, 200), address: String(s.address || '').trim().slice(0, 300), city: String(s.city || '').trim().slice(0, 100), state: String(s.state || '').trim().slice(0, 30), postalCode: String(s.postalCode || '').trim().slice(0, 20) }; return out.name && out.address && out.city && out.state && out.postalCode ? out : null; }
     function validPrice(value) { return Number.isSafeInteger(value) && value >= 0 && value <= 100000000; }
     function linePrice(item) { return validPrice(item.price) ? item.price : null; }
     function lineAmount(item) { const price = linePrice(item); return price === null ? null : price * item.qty; }
@@ -926,11 +929,11 @@
         return ''; const price = linePrice(item); if (price === null)
         return 'Price pending. Recheck the Walmart listing to confirm its current price.'; const offer = normalizedRetailerOffer(item.retailerOffer); if (!offer || offer.priceCents !== price)
         return 'Price needs confirmation. Recheck the Walmart listing.'; const issue = pickupIssue(offer); if (issue)
-        return issue; const product = { ...item, price, pricePending: false, retailerOffer: offer }; if (!window.CatalogData?.eligible?.(product, selectedPickupStore()?.storeId))
+        return issue; const product = { ...item, price, pricePending: false, retailerOffer: offer }; if (!window.CatalogData?.eligible?.(product, selectedWalmartStore()?.storeId))
         return 'A fresh confirmed price is needed before checkout.'; return ''; }
     function pickupIssue(value) { const o = normalizedRetailerOffer(value); if (!o || o.priceCents === null || !['live-online', 'live-localpickup'].includes(o.priceKind))
         return 'Price pending. Recheck the Walmart listing.'; if (o.priceKind === 'live-localpickup') {
-        const store = selectedPickupStore();
+        const store = selectedWalmartStore();
         if (!store || o.storeId !== store.storeId)
             return 'This local price belongs to another store. Recheck the website listing.';
         if (o.eligible !== true || o.storeVerified !== true || o.walmartSeller !== true || o.pickup !== true || o.inStock !== true || o.isMarketplace === true)
@@ -938,7 +941,7 @@
     } const age = Date.now() - Date.parse(o.fetchedAt); if (!Number.isFinite(age) || age < -60000 || age > 300000)
         return 'Price check expired. Recheck the Walmart listing before checkout.'; return ''; }
     function pickupItemsReady(items) { return items.length > 0 && items.every(i => !quoteLineIssue(i)); }
-    function pickupStoreToolbar() { const s = selectedPickupStore(); return '<section class="pickup-store-toolbar"><div><strong>Walmart website catalog</strong><p>' + (s ? 'Selected shopping location · Store #' + esc(s.storeId) + '<br>' + esc(s.address) : 'Choose a shopping location for your order record.') + '</p><small>Website items can be added even when price or availability is pending. </small></div><button class="secondary" data-action="select-pickup-store">Change location</button></section>'; }
+    function pickupStoreToolbar() { const s = selectedWalmartStore(); return '<section class="pickup-store-toolbar"><div><strong>Walmart website catalog</strong><p>' + (s ? 'Selected shopping location · Store #' + esc(s.storeId) + '<br>' + esc(s.address) : 'Choose a Walmart location for your order record. Sam’s Club locations stay available in location search.') + '</p><small>Website items can be added even when price or availability is pending. </small></div><button class="secondary" data-action="select-pickup-store">Change location</button></section>'; }
     function pickupStatus(value, price) { const issue = price === null ? 'Price pending. Recheck the listing before checkout.' : pickupIssue(value), offer = normalizedRetailerOffer(value); return '<div class="pickup-status ' + (issue ? 'needs-check' : 'verified') + '">' + (issue ? esc(issue) : offer?.priceKind === 'live-localpickup' ? 'Fresh local price · Store #' + esc(offer.storeId) : 'Fresh Walmart website price · online listing') + '</div>'; }
     function receiptLocation(receipt) { const s = receipt?.storeSnapshot; return s && s.storeId && s.address && s.city && s.state && s.postalCode ? s.city + ', ' + s.state : 'Location unverified'; }
     function receiptStoreMarkup(s, role = 'fulfillment') { if (!s || !s.storeId || !s.address || !s.city || !s.state || !s.postalCode)
@@ -1529,12 +1532,12 @@
         if (a === 'trip-location')
             return tripLocationPicker();
         if (a === 'use-trip-location' && o?.type === 'shopping' && ['accepted', 'driving'].includes(o.stage)) {
-            const store = selectedPickupStore();
-            if (!store)
+            const store = clubOffer(o) ? selectedPickupStore() : selectedWalmartStore();
+            if (!store || clubOffer(o) !== clubStore(store))
                 return;
             state.active.originalStore = state.active.originalStore || state.active.store;
             state.active.storeSnapshot = JSON.parse(JSON.stringify(store));
-            state.active.store = store.name + ' · Store #' + store.storeId;
+            state.active.store = store.name + ' · ' + (clubStore(store) ? 'Club #' : 'Store #') + store.storeId;
             state.active.zone = store.city;
             save();
             close();
