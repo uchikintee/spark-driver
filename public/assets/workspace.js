@@ -967,7 +967,7 @@
             return ensureStoreSelection.pending;
         ensureStoreSelection.pending = new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = '/assets/stores.js?v=5';
+            script.src = '/assets/stores.js?v=8';
             script.onload = () => window.StoreSelection?.open ? resolve(window.StoreSelection) : reject(new Error('missing'));
             script.onerror = () => reject(new Error('missing'));
             document.head.append(script);
