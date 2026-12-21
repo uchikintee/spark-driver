@@ -40,10 +40,10 @@ A store token cannot set or clear a stop, cannot clear an open pay, and cannot l
 - It does not call Western Union, MoneyGram, the Postal Service, or any other issuer.
 - It does not print a money order or any other negotiable instrument. A terminal may show the serial and the amount on its own screen.
 - It does not accept a serial it did not create.
-- It does not accept a bank routing number or an account number. The sale barcode and the positive-pay file use the labels TEST-ROUTING and TEST-ACCOUNT, and those labels are not saved on the serial.
+- It does not accept a routing number or an account number in a request. The sale barcode and the positive-pay file use `LEDGER_ROUTING` and `LEDGER_ACCOUNT` from the computer that runs the ledger. Those values are not saved on the serial.
 - Public cashing stays off. State money-transmitter licenses, and a bank account that holds the unpaid balances, are still required before any paper is cashable by the public. Sold and unpaid records can exist before that account does. Those records are not paper the public can cash.
 
-`LEDGER_ROUTING` and `LEDGER_ACCOUNT` are this company's own identifiers. The terminal sends the fields it scanned, and the ledger compares them. They are not printed onto a document.
+`LEDGER_ROUTING` and `LEDGER_ACCOUNT` are this company's own identifiers, set on the computer that runs the ledger. Cash-out, the sale barcode, and the positive-pay file all use that same pair. A terminal cannot send a different pair. They are not printed as a magnetic line, and they are not written into the ledger file.
 
 ## Run
 
@@ -54,10 +54,10 @@ cd money-order-ledger
 export COMPANY_TOKEN="$(openssl rand -hex 32)"
 export LEDGER_ROUTING="CG-ROUTING"
 export LEDGER_ACCOUNT="CG-ACCOUNT"
-node server.mjs
+node boot.mjs
 ```
 
-The process listens on `127.0.0.1:4181`. Set `PORT` or `HOST` to change that. The ledger file is `money-order-ledger/data/ledger.json`. It stores password hashes, not store passwords. Keep that file and `COMPANY_TOKEN` private. The company token is not a store login and must not be put on a terminal.
+The process listens on `127.0.0.1:4181` when `HOST` is set that way. If `LEDGER_ROUTING` or `LEDGER_ACCOUNT` is unset, the process uses `CG-ROUTING` and `CG-ACCOUNT`. If `COMPANY_TOKEN` is unset on this computer, the process generates one, creates a sample store, and prints that store password once in the terminal. The page does not contain the password. A hosted app does not create that sample store. Set `PORT` or `HOST` to change the address. Sign-in allows 8 attempts per minute for each store from the same address. On this computer the ledger file is `money-order-ledger/data/ledger.json`. The hosted app keeps the same records in its own database. The file stores password hashes, not store passwords. Keep that file and `COMPANY_TOKEN` private. The company token is not a store login and must not be put on a terminal.
 
 ## Tests
 
@@ -68,11 +68,17 @@ node --test
 
 ## Sale page
 
-Open `http://127.0.0.1:4181/`. Sign in with the store id, the password, and a terminal id. The sale form starts with empty fields labeled payee name, amount, store, and serial. Amount is the number of cents.
+The clerk screen is titled Free Mason Mail Service. It is this service's own sale form. Open `http://127.0.0.1:4181/`. Sign in with the store id, the password, and a terminal id. The sale form starts with empty fields labeled payee name, amount, store, and serial. Amount is the number of cents.
 
 The clerk enters the payee and the amount. Sell fills in the store and asks this service for a serial. The serial field is read-only. The clerk does not invent one. The sale is stored only when that serial is ours and unsold. The payee name is stored with the sale. The page then shows the test barcode for that sale.
 
-The barcode payload is the serial, the amount in cents, the store id, and the labels TEST-ROUTING and TEST-ACCOUNT. The serial stays unpaid. The page does not print a money order.
+The barcode payload is the serial, the amount in cents, the store id, and this computer's `LEDGER_ROUTING` and `LEDGER_ACCOUNT`. The serial stays unpaid. The page does not print a money order.
+
+## Cash-out page
+
+Open `http://127.0.0.1:4181/cash-out`. Sign in with the store id, the password, and a terminal id. Scan the sale barcode into Scan, or enter the serial and the amount in cents. Check uses this computer's routing and account. The page does not ask for a client account. Pay means the serial can be confirmed. Confirm marks it paid in this ledger. It does not move money at the bank.
+
+On the sale page, Print prints the payee, the amount, the serial, and the barcode.
 
 ## API
 
@@ -147,7 +153,7 @@ curl -s -X POST http://127.0.0.1:4181/v1/serials/CGMO-…/clear-open-pay \
   -H "authorization: Bearer $COMPANY_TOKEN"
 ```
 
-Ask for a test barcode of a sold unpaid serial. The image is Code 128. Its payload is only the serial, the amount in cents, the signed-in store id, and the labels TEST-ROUTING and TEST-ACCOUNT. The route writes the image, reads that payload back, and checks the ledger. The answer is **pay** only when the serial is ours, it was sold, it is still unpaid, and the amount matches. Otherwise the decline reasons match cash-out: never sold, already paid, amount mismatch, or stopped. A pay answer does not mark the serial paid. A sample image is at `money-order-ledger/samples/test-barcode.png`.
+Ask for a barcode of a sold unpaid serial. The image is Code 128. Its payload is the serial, the amount in cents, the signed-in store id, and this computer's `LEDGER_ROUTING` and `LEDGER_ACCOUNT`. The route writes the image, reads that payload back, and checks the ledger. The answer is **pay** only when the serial is ours, it was sold, it is still unpaid, and the amount matches. Otherwise the decline reasons match cash-out: never sold, already paid, amount mismatch, or stopped. A pay answer does not mark the serial paid. The saved sample image at `money-order-ledger/samples/test-barcode.png` uses the labels TEST-ROUTING and TEST-ACCOUNT.
 
 ```sh
 curl -s -X POST http://127.0.0.1:4181/v1/test-barcodes \
@@ -156,7 +162,7 @@ curl -s -X POST http://127.0.0.1:4181/v1/test-barcodes \
   -d '{"storeId":"st_…","terminalId":"term-1","serial":"CGMO-…","amount":2500}'
 ```
 
-Download the positive-pay file. Company token only. Each row is a serial we sold that is still unpaid, with the amount in cents and the sold date. The routing and account columns are the labels TEST-ROUTING and TEST-ACCOUNT.
+Download the positive-pay file. Company token only. Each row is a serial we sold that is still unpaid, with the amount in cents and the sold date. The routing and account columns are this computer's `LEDGER_ROUTING` and `LEDGER_ACCOUNT`.
 
 ```sh
 curl -s http://127.0.0.1:4181/v1/positive-pay \

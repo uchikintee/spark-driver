@@ -8,6 +8,7 @@ import { evaluateTestBarcode } from './sale-barcode.mjs';
 import { assertNoAccountFields } from './labels.mjs';
 
 const PAGE_PATH = fileURLToPath(new URL('../public/index.html', import.meta.url));
+const CASH_PAGE_PATH = fileURLToPath(new URL('../public/cash-out.html', import.meta.url));
 
 const SALE_MESSAGE = Object.freeze({
   not_ours: 'Not our serial',
@@ -41,9 +42,27 @@ function writeBody(res, status, contentType, payload, extraHeaders = {}) {
   res.end(payload);
 }
 
-function sendPage(res) {
-  const html = readFileSync(PAGE_PATH);
-  writeBody(res, 200, 'text/html; charset=utf-8', html);
+function escapeAttr(value) {
+  return String(value).replace(/[&"<>]/g, (character) => ({
+    '&': '&amp;',
+    '"': '&quot;',
+    '<': '&lt;',
+    '>': '&gt;',
+  })[character]);
+}
+
+function sendPage(res, sampleLogin, pageHtml, fallbackPath = PAGE_PATH) {
+  let html = typeof pageHtml === 'string' ? pageHtml : readFileSync(fallbackPath, 'utf8');
+  if (sampleLogin) {
+    html = html.replace('id="store-id"', `id="store-id" value="${escapeAttr(sampleLogin.storeId)}"`);
+    html = html.replace('id="terminal-id" name="terminalId" value="term-1"', `id="terminal-id" name="terminalId" value="${escapeAttr(sampleLogin.terminalId)}"`);
+  }
+  writeBody(res, 200, 'text/html; charset=utf-8', Buffer.from(html));
+}
+
+function clientAddress(req) {
+  const forwarded = req.socket?.remoteAddress;
+  return typeof forwarded === 'string' && forwarded.length > 0 ? forwarded : 'unknown';
 }
 
 function bearer(req) {
@@ -77,6 +96,7 @@ async function readJson(req) {
 
 function match(method, path) {
   if (method === 'GET' && (path === '/' || path === '/sale')) return { name: 'page' };
+  if (method === 'GET' && path === '/cash-out') return { name: 'cashOutPage' };
   if (method === 'GET' && path === '/v1/health') return { name: 'health' };
   if (method === 'POST' && path === '/v1/stores') return { name: 'createStore' };
   if (method === 'POST' && path === '/v1/serials') return { name: 'createSerial' };
@@ -142,9 +162,30 @@ function saleResponse(result) {
   };
 }
 
-export function createServer({ ledger, companyToken }) {
+export function createServer({ ledger, companyToken, sampleLogin = null, pageHtml = null, cashOutHtml = null }) {
   if (typeof companyToken !== 'string' || companyToken.length < 16 || /\s/.test(companyToken)) {
     throw new LedgerError(500, 'config', 'COMPANY_TOKEN must be at least 16 characters with no whitespace');
+  }
+
+  const loginAttempts = new Map();
+
+  function allowLogin(req, storeId) {
+    const storeKey = typeof storeId === 'string' ? storeId.slice(0, 64) : '';
+    const key = `${clientAddress(req)}\n${storeKey}`;
+    const now = Date.now();
+    const recent = (loginAttempts.get(key) || []).filter((at) => now - at < 60_000);
+    if (recent.length >= 8) {
+      loginAttempts.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    loginAttempts.set(key, recent);
+    if (loginAttempts.size > 1000) {
+      for (const [attemptKey, times] of loginAttempts) {
+        if (times.every((at) => now - at >= 60_000)) loginAttempts.delete(attemptKey);
+      }
+    }
+    return true;
   }
 
   return createHttpServer(async (req, res) => {
@@ -156,7 +197,12 @@ export function createServer({ ledger, companyToken }) {
         return;
       }
       if (route.name === 'page') {
-        sendPage(res);
+        sendPage(res, sampleLogin, pageHtml);
+        return;
+      }
+
+      if (route.name === 'cashOutPage') {
+        sendPage(res, sampleLogin, cashOutHtml, CASH_PAGE_PATH);
         return;
       }
 
@@ -178,6 +224,10 @@ export function createServer({ ledger, companyToken }) {
 
       if (route.name === 'login') {
         const body = await readJson(req);
+        if (!allowLogin(req, body.storeId)) {
+          send(res, 429, { error: 'too_many_attempts', message: 'Too many sign-in attempts' });
+          return;
+        }
         const result = ledger.login({
           storeId: body.storeId,
           password: body.password,
@@ -194,14 +244,14 @@ export function createServer({ ledger, companyToken }) {
       if (route.name === 'createStore') {
         requireCompany(auth);
         const body = await readJson(req);
-        send(res, 201, ledger.company.createStore({ name: body.name }));
+        send(res, 201, await ledger.company.createStore({ name: body.name }));
         return;
       }
 
       if (route.name === 'createSerial') {
         requireCompany(auth);
         await readJson(req);
-        const created = ledger.company.createSerial();
+        const created = await ledger.company.createSerial();
         if (!isOurSerialFormat(created.serial)) throw new Error('serial format drifted');
         send(res, 201, created);
         return;
@@ -226,7 +276,7 @@ export function createServer({ ledger, companyToken }) {
 
       if (route.name === 'stop' || route.name === 'clearStop' || route.name === 'clearOpenPay') {
         requireCompany(auth);
-        const result = ledger.company[route.name](route.serial);
+        const result = await ledger.company[route.name](route.serial);
         if (!result.ok) {
           send(res, result.status, { ok: false, reason: result.reason });
           return;
@@ -256,7 +306,7 @@ export function createServer({ ledger, companyToken }) {
         requireStore(auth);
         const body = await readJson(req);
         sameTerminal(body, auth);
-        const result = ledger.sell({
+        const result = await ledger.sell({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
           serial: body.serial,
@@ -272,11 +322,12 @@ export function createServer({ ledger, companyToken }) {
         requireStore(auth);
         const body = await readJson(req);
         sameTerminal(body, auth);
-        const result = ledger.requestCashOut({
+        const issuer = ledger.issuer();
+        const result = await ledger.requestCashOut({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
-          routing: body.routing,
-          account: body.account,
+          routing: typeof body.routing === 'string' && body.routing.length > 0 ? body.routing : issuer.routing,
+          account: typeof body.account === 'string' && body.account.length > 0 ? body.account : issuer.account,
           serial: body.serial,
           amount: body.amount,
         });
@@ -287,7 +338,7 @@ export function createServer({ ledger, companyToken }) {
       if (route.name === 'positivePay') {
         requireCompany(auth);
         assertNoAccountFields(url);
-        const csv = positivePayCsv(ledger.company.listSerials());
+        const csv = positivePayCsv(ledger.company.listSerials(), ledger.issuer());
         sendText(res, 200, 'text/csv; charset=utf-8', csv, {
           'content-disposition': 'attachment; filename="positive-pay.csv"',
         });
@@ -308,6 +359,7 @@ export function createServer({ ledger, companyToken }) {
         const checked = evaluateTestBarcode(
           (serial) => ledger.company.getSerial(serial),
           { serial: body.serial, amount: body.amount, storeId: auth.storeId },
+          ledger.issuer(),
         );
         send(res, 200, {
           ...checked.result,
@@ -330,7 +382,7 @@ export function createServer({ ledger, companyToken }) {
         if (body.serial !== route.serial) {
           throw new LedgerError(400, 'invalid_serial', 'Serial does not match');
         }
-        const result = ledger.confirmCashOut({
+        const result = await ledger.confirmCashOut({
           storeId: auth.storeId,
           terminalId: auth.terminalId,
           serial: route.serial,

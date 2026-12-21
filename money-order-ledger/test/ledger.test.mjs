@@ -17,7 +17,7 @@ function clock() {
 }
 
 async function boot() {
-  const ledger = createLedger({
+  const ledger = await createLedger({
     routing: ROUTING,
     account: ACCOUNT,
     now: clock(),
@@ -414,23 +414,23 @@ test('a terminal cannot sell as a different store', async (t) => {
   assert.equal(storeList.status, 403);
 });
 
-test('open pay and paid state survive a restart without the store password', () => {
+test('open pay and paid state survive a restart without the store password', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ledger-'));
   const file = join(dir, 'ledger.json');
   const options = { routing: ROUTING, account: ACCOUNT, file, now: clock(), scryptN: 1024 };
-  const first = createLedger(options);
-  const store = first.company.createStore({ name: 'North' });
-  const created = first.company.createSerial();
+  const first = await createLedger(options);
+  const store = await first.company.createStore({ name: 'North' });
+  const created = await first.company.createSerial();
   const session = first.login({ storeId: store.storeId, password: store.password, terminalId: 'term-1' });
   assert.equal(session.ok, true);
-  const sale = first.sell({
+  const sale = await first.sell({
     storeId: session.storeId,
     terminalId: session.terminalId,
     serial: created.serial,
     amount: 2500,
   });
   assert.equal(sale.accepted, true);
-  const pay = first.requestCashOut({
+  const pay = await first.requestCashOut({
     storeId: session.storeId,
     terminalId: session.terminalId,
     routing: ROUTING,
@@ -440,10 +440,10 @@ test('open pay and paid state survive a restart without the store password', () 
   });
   assert.equal(pay.decision, 'pay');
 
-  const reloaded = createLedger(options);
+  const reloaded = await createLedger(options);
   assert.equal(reloaded.session(session.token), null);
   const again = reloaded.login({ storeId: store.storeId, password: store.password, terminalId: 'term-1' });
-  const blocked = reloaded.requestCashOut({
+  const blocked = await reloaded.requestCashOut({
     storeId: again.storeId,
     terminalId: again.terminalId,
     routing: ROUTING,
@@ -452,7 +452,7 @@ test('open pay and paid state survive a restart without the store password', () 
     amount: 2500,
   });
   assert.equal(blocked.reason, 'pay_outstanding');
-  const confirmed = reloaded.confirmCashOut({
+  const confirmed = await reloaded.confirmCashOut({
     storeId: again.storeId,
     terminalId: again.terminalId,
     serial: created.serial,
@@ -462,7 +462,7 @@ test('open pay and paid state survive a restart without the store password', () 
   assert.equal(confirmed.serial.paid, true);
   assert.equal(confirmed.serial.unpaid, false);
 
-  const persisted = createLedger(options);
+  const persisted = await createLedger(options);
   const view = persisted.company.getSerial(created.serial);
   assert.equal(view.paid, true);
   assert.equal(view.unpaid, false);
@@ -473,11 +473,46 @@ test('open pay and paid state survive a restart without the store password', () 
 
 test('the service does not call another issuer or mark a serial paid on its own', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
-  const files = ['server.mjs', ...readdirSync(join(root, 'lib')).map((name) => join('lib', name))];
+  const files = ['boot.mjs', ...readdirSync(join(root, 'lib')).map((name) => join('lib', name))];
   const source = files.map((name) => readFileSync(join(root, name), 'utf8')).join('\n');
   for (const banned of ['westernunion', 'moneygram', 'usps.com', 'fetch(', 'http.request', 'https.request', 'pdf', 'micr']) {
     assert.equal(source.toLowerCase().includes(banned), false, banned);
   }
   assert.equal((source.match(/paidAt\s*=/g) || []).length, 1);
   assert.equal(source.includes('function markPaid'), false);
+});
+
+test('the pages do not contain a store password', async () => {
+  const ledger = await createLedger({ routing: ROUTING, account: ACCOUNT, now: clock(), scryptN: 1024 });
+  const running = await startServer({
+    ledger,
+    companyToken: COMPANY,
+    sampleLogin: { storeId: 'st_example', password: 'super-secret-password', terminalId: 'term-9' },
+  });
+  const sale = await fetch(running.url + '/').then((response) => response.text());
+  const cashOut = await fetch(running.url + '/cash-out').then((response) => response.text());
+  await running.close();
+  assert.equal(sale.includes('super-secret-password'), false);
+  assert.equal(cashOut.includes('super-secret-password'), false);
+  assert.match(sale, /id="store-id" value="st_example"/);
+  assert.match(sale, /id="terminal-id" name="terminalId" value="term-9"/);
+  assert.equal(sale.includes('value="super-secret-password"'), false);
+});
+
+test('sign-in stops after eight attempts in a minute', async () => {
+  const app = await boot();
+  const created = await app.api('POST', '/v1/stores', { token: COMPANY, body: { name: 'North' } });
+  assert.equal(created.status, 201);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const failed = await app.api('POST', '/v1/sessions', {
+      body: { storeId: created.json.storeId, password: 'wrong-password', terminalId: 'term-1' },
+    });
+    assert.equal(failed.status, 401);
+  }
+  const blocked = await app.api('POST', '/v1/sessions', {
+    body: { storeId: created.json.storeId, password: created.json.password, terminalId: 'term-1' },
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.json.message, 'Too many sign-in attempts');
+  await app.close();
 });

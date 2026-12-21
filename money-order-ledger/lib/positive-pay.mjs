@@ -1,5 +1,5 @@
 import { isOurSerialFormat, LedgerError } from './money.mjs';
-import { TEST_ACCOUNT, TEST_ROUTING } from './labels.mjs';
+import { companyIssuer } from './labels.mjs';
 
 function cell(value) {
   const text = String(value);
@@ -15,10 +15,11 @@ function isOpenItem(record) {
     && record.stopped === false;
 }
 
-export function positivePayCsv(serials) {
-  if (arguments.length !== 1 || !Array.isArray(serials)) {
+export function positivePayCsv(serials, issuer) {
+  if (arguments.length !== 2 || !Array.isArray(serials)) {
     throw new LedgerError(400, 'test_identifiers_only', 'This route does not accept a routing or account number');
   }
+  const who = companyIssuer(issuer?.routing, issuer?.account);
   const open = [];
   for (const record of serials) {
     if (!isOpenItem(record)) continue;
@@ -37,8 +38,8 @@ export function positivePayCsv(serials) {
   const lines = ['routing,account,serial,amount_cents,sold_date'];
   for (const record of open) {
     lines.push([
-      TEST_ROUTING,
-      TEST_ACCOUNT,
+      who.routing,
+      who.account,
       record.serial,
       String(record.amount),
       record.soldAt,
